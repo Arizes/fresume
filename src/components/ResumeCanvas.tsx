@@ -1468,7 +1468,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 />
               )}
 
-              {entry.description !== undefined && !isTimeline && (
+              {entry.description !== undefined && (!isTimeline || entry.description) && (
                 <EditableField
                   tag="p"
                   value={entry.description || ''}
@@ -1476,7 +1476,11 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   onFocusElement={onFocusRichElement}
                   readOnly={readOnly}
                   placeholder="Add description..."
-                  className={`mt-1 text-[0.92em] ${onDark ? 'text-white/85' : 'text-slate-700'}`}
+                  className={
+                    isTimeline
+                      ? `text-[0.83em] italic ${onDark ? 'text-white/65' : 'text-slate-500'}`
+                      : `mt-1 text-[0.92em] ${onDark ? 'text-white/85' : 'text-slate-700'}`
+                  }
                 />
               )}
 

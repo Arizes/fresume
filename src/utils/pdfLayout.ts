@@ -40,7 +40,7 @@ interface Row {
   segs: Seg[];
 }
 
-const BULLET_START = /^[•\-*▪●◦‣⁃○■□➢➤►▶✓✔·–—]/;
+const BULLET_START = /^[•\-*▪●◦‣⁃○■□➢➤►▶✓✔·–—\uE000-\uF8FF]/;
 
 function buildRows(items: PdfItem[]): Row[] {
   const sorted = items
@@ -154,6 +154,10 @@ function reflowColumn(lines: ColLine[], isHeading: (t: string) => boolean): stri
   if (!lines.length) return [];
   const colEnd = Math.max(...lines.map((l) => l.end));
   const baseX = Math.min(...lines.map((l) => l.x));
+  // Body text size = the most common line size; bigger lines are titles and never wrap-merge.
+  const sizeCount = new Map<number, number>();
+  for (const l of lines) sizeCount.set(Math.round(l.size * 2) / 2, (sizeCount.get(Math.round(l.size * 2) / 2) || 0) + 1);
+  const bodySize = [...sizeCount.entries()].sort((a, b) => b[1] - a[1])[0][0];
 
   type Para = { line: ColLine; text: string; merged: boolean; last: ColLine };
   const paras: Para[] = [];
@@ -164,8 +168,10 @@ function reflowColumn(lines: ColLine[], isHeading: (t: string) => boolean): stri
       const startedWithBullet = BULLET_START.test(prev.text);
       const sameIndent =
         Math.abs(line.x - p.x) < 3 || (startedWithBullet && line.x > prev.line.x && line.x - prev.line.x < 22);
-      const wrapped = p.end - p.x > 0.72 * (colEnd - p.x);
-      const close = p.y - line.y < Math.max(p.size, line.size) * 1.75;
+      // A line that starts lower-case continues the sentence above, however short that line was.
+      const wrapped = p.end - p.x > 0.72 * (colEnd - p.x) || /^[a-z0-9%(]/.test(line.text);
+      // Wrapped lines sit about 1.2–1.3 line-heights apart; separate paragraphs (bullets drawn as images) leave more.
+      const close = p.y - line.y < Math.max(p.size, line.size) * 1.45;
       // Only prose wraps: short list items (skills, contacts) in narrow sidebars must stay apart.
       const prose = p.text.split(' ').length >= 5 || /^[a-z(]/.test(line.text);
       if (
@@ -174,6 +180,7 @@ function reflowColumn(lines: ColLine[], isHeading: (t: string) => boolean): stri
         prose &&
         close &&
         Math.abs(line.size - p.size) < 0.6 &&
+        p.size <= bodySize + 0.75 &&
         !BULLET_START.test(line.text) &&
         !isHeading(line.text) &&
         !isHeading(prev.text)
@@ -196,6 +203,7 @@ function reflowColumn(lines: ColLine[], isHeading: (t: string) => boolean): stri
       indent > 4 &&
       indent < 40 &&
       bodyLike &&
+      !/^[a-z]/.test(p.text) &&
       !BULLET_START.test(p.text) &&
       !p.text.includes(' | ') &&
       !isHeading(p.text)
@@ -219,7 +227,10 @@ export function layoutPdfText(pages: PdfPage[], isHeading: (t: string) => boolea
     const rows = buildRows(page.items);
     if (!rows.length) return;
 
-    let gutter = findGutter(rows, page.width);
+    // A full-width header (name, summary, contact bar) sits above the columns
+    // and crosses the gutter, so look for columns only below the first heading.
+    const firstHeading = pageIdx === 0 ? rows.findIndex((r) => r.segs.some((s) => isHeading(s.text))) : -1;
+    let gutter = findGutter(firstHeading > 0 ? rows.slice(firstHeading) : rows, page.width);
     if (gutter === null && lastGutter !== null) {
       // Continuation pages often have too little text to detect on their own.
       const g: number = lastGutter;

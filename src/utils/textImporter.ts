@@ -59,7 +59,7 @@ const TIMELINE: Bucket[] = ['experience', 'education', 'projects', 'volunteer', 
 const LEFT_ORDER: SectionType[] = ['experience', 'freelance', 'projects', 'education', 'teaching', 'volunteer', 'organizations', 'publications'];
 const RIGHT_ORDER: SectionType[] = ['skills', 'technical-skills', 'soft-skills', 'certificates', 'awards', 'achievements', 'conferences', 'languages', 'interests', 'references'];
 
-const BULLET_RE = /^[•\-*▪●◦‣⁃○■□➢➤►▶✓✔·–—]\s*/;
+const BULLET_RE = /^[•\-*▪●◦‣⁃○■□➢➤►▶✓✔·–—\uE000-\uF8FF]\s*/;
 const MONTHS: Record<string, string> = {
   jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
   jul: '07', aug: '08', sep: '09', sept: '09', oct: '10', nov: '11', dec: '12',
@@ -212,7 +212,26 @@ function parseTimeline(lines: string[], bucket: Bucket): SectionEntry[] {
     headerLines = 1;
   };
 
-  for (const raw of lines) {
+  const hasRange = (t: string) => RANGE_RE.test(t) || /^\s*(?:\d{1,2}[/.-])?\d{4}\b/.test(t);
+  // Does a new entry start at line i? (a title whose dates follow within two lines)
+  const startsEntry = (i: number) => {
+    const t = lines[i]?.replace(BULLET_RE, '').trim() ?? '';
+    if (!t || BULLET_RE.test(lines[i]) || t.length > 90 || /[.;]$/.test(t) || /^[a-z(]/.test(t)) return false;
+    if (hasRange(t)) return true;
+    for (let k = i + 1; k <= i + 2 && k < lines.length; k++) {
+      const n = lines[k];
+      if (BULLET_RE.test(n) || LIST_LABEL_RE.test(n.trim())) return false;
+      if (hasRange(n)) return true;
+    }
+    return false;
+  };
+  const nextIsBody = (i: number) => {
+    const n = lines[i + 1]?.trim() ?? '';
+    return BULLET_RE.test(n) || LIST_LABEL_RE.test(n);
+  };
+
+  for (let li = 0; li < lines.length; li++) {
+    const raw = lines[li];
     const isBullet = BULLET_RE.test(raw);
     const text = raw.replace(BULLET_RE, '').trim();
     if (!text) continue;
@@ -224,8 +243,9 @@ function parseTimeline(lines: string[], bucket: Bucket): SectionEntry[] {
       continue;
     }
 
-    // Plain paragraph under a captioned entry → one bullet per paragraph.
-    if (!isBullet && c && headerLines === 99 && (!c.bullets?.length || (text.length > 40 && !/^[a-z0-9(]/.test(text)))) {
+    // Plain paragraph under a captioned entry → one bullet per paragraph,
+    // unless it is the title line of the next entry.
+    if (!isBullet && c && headerLines === 99 && !startsEntry(li) && (!c.bullets?.length || (text.length > 40 && !/^[a-z0-9(]/.test(text)))) {
       c.bullets!.push(text);
       continue;
     }
@@ -237,7 +257,7 @@ function parseTimeline(lines: string[], bucket: Bucket): SectionEntry[] {
     }
 
     // Wrapped continuation of the previous bullet (PDFs break long lines).
-    if (c && c.bullets && c.bullets.length && /^[a-z0-9(]/.test(text)) {
+    if (c && c.bullets && c.bullets.length && /^[a-z0-9(]/.test(text) && !hasRange(text)) {
       c.bullets[c.bullets.length - 1] += ` ${text}`;
       continue;
     }
@@ -248,6 +268,16 @@ function parseTimeline(lines: string[], bucket: Bucket): SectionEntry[] {
     const named = parts.filter((p) => p !== location);
 
     const entryHasBody = c && c.bullets && c.bullets.length > 0;
+
+    // A one-line company description between the dates and the bullets
+    // ("a leading global food company") belongs to the entry, not a new one.
+    if (c && c.subtitle && !entryHasBody && !s && !e && (c.startDate || c.endDate) && nextIsBody(li) && rest.length <= 120) {
+      if (!c.location && isLocation(rest)) c.location = cleanup(rest);
+      else if (!c.description) c.description = cleanup(text);
+      else c.description += ` ${cleanup(text)}`;
+      headerLines++;
+      continue;
+    }
     const looksLikeSentence = rest.length > 90 || /[.;]$/.test(rest);
 
     // Long prose under an entry with no bullets yet → treat as a bullet/description.
@@ -340,18 +370,87 @@ function parseTimeline(lines: string[], bucket: Bucket): SectionEntry[] {
   return entries.filter((e) => e.title || e.bullets?.length);
 }
 
+const PROFICIENCY_RE = /proficien|native|fluent|bilingual|mother tongue|conversational|intermediate|beginner|elementary|basic|advanced|\b[abc][12]\b/i;
+
+function languageLevel(note: string): { level: number; proficiency: string } {
+  const lvl = LANGUAGE_LEVELS.find(([re]) => re.test(note));
+  if (/proficiency/i.test(note)) return { level: lvl ? lvl[1] : 4, proficiency: note.trim() };
+  return lvl ? { level: lvl[1], proficiency: lvl[2] } : { level: 4, proficiency: note.trim() || 'Professional Working Proficiency' };
+}
+
+/**
+ * Handles "English (Native), Spanish (Fluent)", one language per line, and
+ * grid layouts where a row of names is followed by a row of proficiency levels.
+ */
+function parseLanguages(lines: string[]): SectionEntry[] {
+  const out: SectionEntry[] = [];
+  let pending: SectionEntry[] = []; // names still waiting for a proficiency row
+  for (const raw of lines) {
+    const cells = raw
+      .replace(BULLET_RE, '')
+      .split(/\s*\|\s*|\s{2,}|\t|\s*[,;•·]\s*(?![^(]*\))/)
+      .map(cleanup)
+      .filter(Boolean);
+    if (!cells.length) continue;
+    const allLevels = cells.every((c) => PROFICIENCY_RE.test(c) && c.split(' ').length <= 5);
+    if (allLevels && pending.length) {
+      cells.forEach((c, k) => {
+        const target = pending[k];
+        if (target) Object.assign(target, languageLevel(c));
+      });
+      pending = [];
+      continue;
+    }
+    if (allLevels) continue;
+    pending = [];
+    for (const cell of cells) {
+      const m = cell.match(/^([^(:–—-]+?)\s*(?:[(:–—-]\s*([^)]*)\)?)?$/);
+      const name = cleanup(m ? m[1] : cell);
+      if (!name || name.length > 30) continue;
+      const note = m?.[2] ?? '';
+      const entry: SectionEntry = { id: createId(), title: name, ...languageLevel(note) };
+      out.push(entry);
+      if (!note) pending.push(entry);
+    }
+  }
+  return dedupeEntries(out).slice(0, 12);
+}
+
+function dedupeEntries(items: SectionEntry[]): SectionEntry[] {
+  const seen = new Set<string>();
+  return items.filter((e) => {
+    const k = e.title.toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 function parseSimple(lines: string[]): SectionEntry[] {
   const entries: SectionEntry[] = [];
+  let linesInEntry = 0;
   for (const raw of lines) {
     const isBullet = BULLET_RE.test(raw);
     const text = raw.replace(BULLET_RE, '').trim();
     if (!text) continue;
     const last = entries[entries.length - 1];
-    if (last && !isBullet && /^[a-z(]/.test(text)) {
+    const { rest, start, end } = takeDates(text);
+    const date = start || end;
+    const sentence = text.length > 60 || /[.!]$/.test(text) || /^[a-z(]/.test(text);
+
+    // Body text (bullets, sentences, lower-case continuations) describes the entry above.
+    if (last && (isBullet || (sentence && !date))) {
       last.description = last.description ? `${last.description} ${text}` : text;
+      linesInEntry++;
       continue;
     }
-    const { rest, start, end } = takeDates(text);
+    // "Issuer | Nov 2024" right under a title fills in that entry.
+    if (last && date && !last.startDate && !last.description && linesInEntry <= 2 && rest.length <= 60) {
+      if (rest && !last.subtitle) last.subtitle = splitParts(rest).join(', ');
+      last.startDate = date;
+      linesInEntry++;
+      continue;
+    }
     const parts = splitParts(rest);
     const entry: SectionEntry = { id: createId(), title: parts[0] || rest || text };
     if (parts.length > 1) {
@@ -359,8 +458,9 @@ function parseSimple(lines: string[]): SectionEntry[] {
       if (tail.length > 60) entry.description = tail;
       else entry.subtitle = tail;
     }
-    if (start || end) entry.startDate = start || end;
+    if (date) entry.startDate = date;
     entries.push(entry);
+    linesInEntry = 1;
   }
   return entries;
 }
@@ -369,8 +469,10 @@ export function parseRawResumeText(rawText: string, baseDoc: ResumeDocument): Re
   const lines = rawText
     .replace(/ /g, ' ')
     .split(/\r?\n/)
-    .map((l) => l.replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
+    .map((l) => l.replace(/\s+/g, ' ').replace(/^[\uE000-\uF8FF]\s*/, '• ').trim())
+    .filter(Boolean)
+    // Page footers like "Page 1 of 2", "1 / 2", "- 2 -"
+    .filter((l) => !/^(?:page\s*)?\d{1,2}\s*(?:of|\/)\s*\d{1,2}$|^page\s+\d{1,2}$|^[-–]\s*\d{1,2}\s*[-–]$/i.test(l));
 
   if (lines.length === 0) return baseDoc;
 
@@ -476,20 +578,7 @@ export function parseRawResumeText(rawText: string, baseDoc: ResumeDocument): Re
     } else if (bucket === 'interests') {
       entries = dedupe(splitList(bLines)).slice(0, 16).map((s) => ({ id: createId(), title: s }));
     } else if (bucket === 'languages') {
-      entries = dedupe(splitList(bLines.map((l) => l.replace(/\s*[–—-]\s*/g, ' (').replace(/\(([^)]*)$/, '($1)'))))
-        .slice(0, 10)
-        .map((item) => {
-          const m = item.match(/^([^(:]+?)\s*[(:]\s*([^)]*)\)?$/);
-          const name = cleanup(m ? m[1] : item);
-          const note = m ? m[2] : '';
-          const lvl = LANGUAGE_LEVELS.find(([re]) => re.test(note));
-          return {
-            id: createId(),
-            title: name,
-            level: lvl ? lvl[1] : 4,
-            proficiency: lvl ? lvl[2] : note || 'Professional Working Proficiency',
-          };
-        });
+      entries = parseLanguages(bLines);
     } else if (bucket === 'references') {
       entries = /available upon request/i.test(bLines.join(' ')) ? [] : parseSimple(bLines);
     } else {
