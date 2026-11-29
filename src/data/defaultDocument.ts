@@ -8,37 +8,22 @@ export function createEmptyEntry(
   sectionType: SectionType,
   customKind?: 'timeline' | 'simple' | 'skills'
 ): SectionEntry {
+  // New entries start blank; the canvas shows placeholder hints until the user types.
   const id = createId();
-  if (customKind === 'skills') {
-    return { id, title: 'New Item', level: 4 };
-  }
-  if (customKind === 'simple') {
-    return {
-      id,
-      title: 'Title or Highlight',
-      subtitle: 'Organization / Context',
-      startDate: '2025-06',
-      description: 'Brief context on impact, scope, or recognition.',
-    };
-  }
+  if (customKind === 'skills') return { id, title: '', level: 4 };
+  if (customKind === 'simple') return { id, title: '', subtitle: '', description: '' };
   switch (sectionType) {
     case 'skills':
     case 'soft-skills':
     case 'technical-skills':
-      return { id, title: 'New Skill', level: 4 };
+      return { id, title: '', level: 4 };
     case 'languages':
-      return { id, title: 'Spanish', level: 4, proficiency: 'Professional Working Proficiency' };
+      return { id, title: '', level: 4, proficiency: 'Professional Working Proficiency' };
     case 'interests':
     case 'causes':
-      return { id, title: 'Open Source', icon: 'Code2' };
+      return { id, title: '' };
     case 'references':
-      return {
-        id,
-        title: 'Jordan Taylor',
-        subtitle: 'Engineering Director, Acme Corp',
-        contactName: 'Jordan Taylor',
-        contactEmail: 'jordan.taylor@example.com',
-      };
+      return { id, title: '', subtitle: '', contactName: '', contactEmail: '' };
     case 'achievements':
     case 'awards':
     case 'certificates':
@@ -46,25 +31,9 @@ export function createEmptyEntry(
     case 'publications':
     case 'cited-publications':
     case 'testimonials':
-      return {
-        id,
-        title: 'Title or Recognition',
-        subtitle: 'Issuing Organization',
-        startDate: '2025-06',
-        description: 'Brief context on impact, scope, or recognition.',
-      };
+      return { id, title: '', subtitle: '', description: '' };
     default:
-      return {
-        id,
-        title: 'Role or Degree Title',
-        subtitle: 'Company or Institution',
-        location: 'City, State',
-        startDate: '2024-01',
-        endDate: 'present',
-        bullets: [
-          'Led key initiative resulting in measurable performance or revenue improvement.',
-        ],
-      };
+      return { id, title: '', subtitle: '', location: '', bullets: [''] };
   }
 }
 
@@ -239,4 +208,40 @@ export function createDefaultDocument(
       signOff: 'Sincerely,',
     },
   };
+}
+
+/**
+ * A new, empty resume: the same layout and styling defaults as the sample,
+ * with no content. Fields show placeholder hints in the editor and print blank.
+ */
+export function createBlankDocument(title = 'Untitled Resume'): ResumeDocument {
+  const doc = createDefaultDocument('resume', title);
+  doc.header = {
+    fullName: '',
+    title: '',
+    summary: '',
+    email: '',
+    phone: '',
+    location: '',
+    website: '',
+    linkedin: '',
+    github: '',
+  };
+  doc.sections = {
+    experience: [createEmptyEntry('experience')],
+    education: [createEmptyEntry('education')],
+    skills: [createEmptyEntry('skills')],
+    languages: [createEmptyEntry('languages')],
+  };
+  doc.layout = {
+    ...doc.layout,
+    leftSections: ['experience', 'education'],
+    rightSections: ['skills', 'languages'],
+  };
+  return doc;
+}
+
+/** True for the untouched built-in sample (so it can be swapped for a blank resume). */
+export function isPristineSample(doc: ResumeDocument): boolean {
+  return doc.type === 'resume' && doc.header?.fullName === 'Alex Rivera' && doc.createdAt === doc.updatedAt;
 }

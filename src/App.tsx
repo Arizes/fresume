@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Columns2, Contact, Minus, Plus, RotateCcw } from 'lucide-react';
-import { createDefaultDocument, createId } from './data/defaultDocument';
+import { createBlankDocument, createDefaultDocument, createEmptyEntry, createId, isPristineSample } from './data/defaultDocument';
 import { RoleExamplePreset } from './data/roleExamples';
 import {
   DocumentType,
@@ -40,12 +40,16 @@ function loadInitialDocs(): ResumeDocument[] {
     const raw = localStorage.getItem(STORAGE_DOCS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        // Visitors who only ever saw the old built-in sample get a blank resume instead.
+        if (parsed.length === 1 && isPristineSample(parsed[0])) return [createBlankDocument()];
+        return parsed;
+      }
     }
   } catch {
     // ignore corrupted storage
   }
-  return [createDefaultDocument('resume', 'Software Engineer Resume')];
+  return [createBlankDocument()];
 }
 
 function loadInitialSnippets(): SavedSnippet[] {
@@ -226,13 +230,10 @@ export default function App() {
     customCoverLetter?: ResumeDocument['coverLetter'],
     customTitle?: string
   ) => {
-    const base = createDefaultDocument(
-      type,
+    const docTitle =
       customTitle ||
-        (type === 'cover-letter'
-          ? `${activeDoc.title} — Cover Letter`
-          : `Untitled Resume ${documents.length + 1}`)
-    );
+      (type === 'cover-letter' ? `${activeDoc.title} — Cover Letter` : `Untitled Resume ${documents.length + 1}`);
+    const base = type === 'resume' ? createBlankDocument(docTitle) : createDefaultDocument(type, docTitle);
     if (type === 'cover-letter') {
       base.templateId = activeDoc.templateId;
       base.themeId = activeDoc.themeId;
@@ -406,7 +407,7 @@ export default function App() {
     const { templateId, fullName, title } = opts;
     const tpl = TEMPLATES.find((t) => t.id === templateId) || (fullName || title ? TEMPLATES.find((t) => t.id === 'modern') : undefined);
     if (tpl) {
-      const base = createDefaultDocument('resume', fullName ? `${fullName} — Resume` : `${tpl.name} Resume`);
+      const base = createBlankDocument(fullName ? `${fullName} — Resume` : `${tpl.name} Resume`);
       if (fullName) base.header.fullName = fullName;
       if (title) base.header.title = title;
       base.templateId = tpl.id;
@@ -420,6 +421,9 @@ export default function App() {
         ...(tpl.defaultLeftSections ? { leftSections: tpl.defaultLeftSections } : {}),
         ...(tpl.defaultRightSections ? { rightSections: tpl.defaultRightSections } : {}),
       };
+      for (const section of [...base.layout.leftSections, ...base.layout.rightSections]) {
+        if (!base.sections[section]?.length) base.sections[section] = [createEmptyEntry(section)];
+      }
       setDocuments((prev) => [base, ...prev]);
       setActiveDocId(base.id);
       setHistoryPast([]);
