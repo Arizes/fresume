@@ -16,8 +16,11 @@
   --step-head: clamp(2rem, 1.3rem + 3.2vw, 4rem);
   --step-display: clamp(2.5rem, 0.5rem + 4.6vw, 4.75rem);
 
-  --margin: clamp(16px, 3vw, 40px);
-  --gap-section: clamp(96px, 12vw, 200px);
+  --edge: clamp(16px, 3vw, 40px);
+  --content: 1240px;
+  /* Side padding that keeps content in a centered column on wide screens. */
+  --margin: max(var(--edge), calc((100vw - var(--content)) / 2));
+  --gap-section: clamp(64px, 7vw, 120px);
   --cut: 18%;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -133,13 +136,14 @@
   display: grid;
   grid-template-columns: repeat(12, 1fr);
   column-gap: 24px;
-  padding: clamp(32px, 6vh, 90px) var(--margin) 0;
+  padding: clamp(24px, 5vh, 64px) var(--margin) 0;
+  align-items: center;
 }
 .fh-hero-copy {
   grid-column: 1 / span 6;
   position: relative;
   z-index: 2;
-  padding-bottom: 56px;
+  padding-bottom: 24px;
 }
 .fh-hero h1 { font-size: var(--step-display); line-height: 1.02; }
 .fh-hero h1 span { display: block; white-space: nowrap; }
@@ -184,10 +188,9 @@
   --c: clamp(80px, 9vw, 150px);
   grid-column: 7 / -1;
   grid-row: 1;
-  align-self: end;
+  align-self: center;
   position: relative;
-  margin-right: calc(var(--margin) * -1);
-  height: min(76svh, 760px);
+  height: min(72svh, 660px);
   background: var(--accent);
   overflow: hidden;
   clip-path: polygon(0 0, calc(100% - var(--c)) 0, 100% var(--c), 100% 100%, 0 100%);
@@ -198,7 +201,7 @@
   position: absolute;
   left: clamp(28px, 4vw, 56px);
   top: clamp(28px, 4vw, 56px);
-  width: min(640px, calc(100% - 40px));
+  width: calc(100% - 2 * clamp(28px, 4vw, 56px));
   background: #fff;
   overflow: hidden;
   clip-path: polygon(0 0, calc(100% - var(--c)) 0, 100% var(--c), 100% 100%, 0 100%);
@@ -254,13 +257,13 @@
   margin-top: var(--gap-section);
   display: grid;
   grid-template-columns: 1fr 1fr;
-  min-height: 88svh;
+  min-height: min(72svh, 680px);
   grid-template-rows: 1fr auto;
 }
 .fh-how-left {
   background: var(--deep);
   color: var(--deep-ink);
-  padding: clamp(40px, 6vw, 96px) var(--margin);
+  padding: clamp(40px, 5vw, 80px) clamp(24px, 4vw, 56px) clamp(40px, 5vw, 80px) var(--margin);
 }
 .fh-how-left h2 { color: var(--deep-ink); font-size: clamp(2rem, 0.8rem + 2.8vw, 3.5rem); line-height: 1.02; }
 .fh-how-left p { margin-top: 24px; max-width: 38ch; color: var(--deep-ink); }
@@ -268,7 +271,7 @@
   background: var(--surface);
   display: grid;
   place-items: center;
-  padding: 48px var(--margin);
+  padding: 48px var(--margin) 48px clamp(24px, 4vw, 56px);
 }
 .fh-how-controls {
   grid-column: 1 / -1;
