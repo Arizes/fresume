@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { ResumeDocument, TemplateDefinition } from '../types/resume';
 import { ResumeCanvas } from './ResumeCanvas';
@@ -14,12 +14,26 @@ interface TemplatePreviewCardProps {
 const NOOP = () => {};
 
 /**
- * Renders a genuine live miniature `<ResumeCanvas readOnly />` scaled down
- * to fit a crisp A4/Letter preview card — matching Novorésumé's live
- * template-switch thumbnails with zero static image dependencies.
+ * Renders a genuine live miniature `<ResumeCanvas readOnly />` scaled dynamically
+ * to fill its card width cleanly in both the sidebar drawer and home gallery.
  */
 export const TemplatePreviewCard: React.FC<TemplatePreviewCardProps> = React.memo(
   ({ template, baseDoc, active, keepCurrentStyle, onSelect }) => {
+    const frameRef = useRef<HTMLDivElement | null>(null);
+    const [frameWidth, setFrameWidth] = useState(220);
+
+    useEffect(() => {
+      const el = frameRef.current;
+      if (!el) return;
+      const update = () => {
+        if (el.clientWidth > 0) setFrameWidth(el.clientWidth);
+      };
+      update();
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, []);
+
     const previewDoc = useMemo<ResumeDocument>(() => {
       const leftSections = template.defaultLeftSections ?? baseDoc.layout.leftSections;
       const rightSections = template.defaultRightSections ?? baseDoc.layout.rightSections;
@@ -46,10 +60,8 @@ export const TemplatePreviewCard: React.FC<TemplatePreviewCardProps> = React.mem
       };
     }, [template, baseDoc, keepCurrentStyle]);
 
-    // Letter width is 816px; thumbnail viewport is 212px -> scale = 0.2598
-    const thumbWidth = 212;
-    const thumbHeight = 274;
-    const scale = thumbWidth / 816;
+    const scale = frameWidth / 816;
+    const frameHeight = Math.round(frameWidth * (1056 / 816));
 
     return (
       <div
@@ -70,27 +82,19 @@ export const TemplatePreviewCard: React.FC<TemplatePreviewCardProps> = React.mem
       >
         {/* Scaled Live Miniature Resume Preview */}
         <div
-          className="relative w-full overflow-hidden bg-slate-100/80"
-          style={{ height: `${thumbHeight}px` }}
+          ref={frameRef}
+          className="relative w-full overflow-hidden bg-white"
+          style={{ height: `${frameHeight}px` }}
         >
           <div
-            className="mx-auto overflow-hidden bg-white shadow-xs"
             style={{
-              width: `${thumbWidth}px`,
-              height: `${thumbHeight}px`,
-              position: 'relative',
+              width: '816px',
+              transform: `scale(${scale})`,
+              transformOrigin: 'top left',
+              pointerEvents: 'none',
             }}
           >
-            <div
-              style={{
-                width: '816px',
-                transform: `scale(${scale})`,
-                transformOrigin: 'top left',
-                pointerEvents: 'none',
-              }}
-            >
-              <ResumeCanvas doc={previewDoc} onChangeDoc={NOOP} readOnly />
-            </div>
+            <ResumeCanvas doc={previewDoc} onChangeDoc={NOOP} readOnly />
           </div>
 
           {active && (

@@ -214,6 +214,27 @@ export interface ResumeDocument {
   header: HeaderData;
   sections: Partial<Record<SectionType, SectionEntry[]>>;
   coverLetter: CoverLetterData;
+  targetJobTitle?: string;
+  targetCompany?: string;
+  targetJobDescription?: string;
+}
+
+export type JobApplicationStatus = 'saved' | 'applied' | 'interviewing' | 'offer' | 'rejected';
+
+export interface JobApplication {
+  id: string;
+  company: string;
+  role: string;
+  location: string;
+  salary?: string;
+  url?: string;
+  status: JobApplicationStatus;
+  jobDescription: string;
+  documentId?: string;
+  coverLetterId?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface SavedSnippet {

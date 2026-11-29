@@ -1,4 +1,5 @@
 import { ResumeDocument, SectionType } from '../types/resume';
+import { analyzeJobMatch } from './jobMatcher';
 
 export interface AtsCheckItem {
   id: string;
@@ -8,11 +9,20 @@ export interface AtsCheckItem {
   detail: string;
 }
 
+export interface AtsAreaScore {
+  id: 'format' | 'job-match' | 'content' | 'sections' | 'technical';
+  label: string;
+  score: number;
+  note: string;
+}
+
 export interface AtsReport {
   score: number;
+  tier: 'Good Foundation' | 'Weak Alignment' | 'Significant Gaps';
   wordCount: number;
   quantifiedBullets: number;
   totalBullets: number;
+  areas: AtsAreaScore[];
   checks: AtsCheckItem[];
 }
 
@@ -186,11 +196,84 @@ export function analyzeResumeAts(doc: ResumeDocument): AtsReport {
       : 'DOM text layer is 100% selectable. For strict enterprise ATS, you can toggle Single Column in Layout.',
   });
 
+  // Compute NovoResume-style 5-Area ATS Breakdown
+  const formatScore = (doc.layout.singleColumn ? 100 : 88) - (lengthPass ? 0 : 12);
+  const contentScore = Math.max(
+    25,
+    Math.min(
+      100,
+      Math.round(
+        (summaryPass ? 30 : 14) +
+          (quantPass ? 38 : Math.round(Math.min(1, quantRatio / 0.4) * 34)) +
+          (verbPass ? 32 : Math.round(Math.min(1, verbRatio / 0.5) * 28))
+      )
+    )
+  );
+  const sectionOrgScore = Math.max(
+    30,
+    (hasExp ? 40 : 0) + (hasEdu ? 30 : 0) + (hasSkills ? 30 : 12)
+  );
+  const technicalScore = (contactPass ? 70 : 40) + 30; // real text layer + machine-readable contact
+
+  const hasJd = Boolean(doc.targetJobDescription && doc.targetJobDescription.trim().length >= 30);
+  const jobMatchReport = hasJd
+    ? analyzeJobMatch(doc, doc.targetJobDescription!)
+    : null;
+  const jobMatchScore = jobMatchReport ? jobMatchReport.overallScore : 75;
+
+  const areas: AtsAreaScore[] = [
+    {
+      id: 'format',
+      label: 'Format & Structure',
+      score: Math.max(20, Math.min(100, formatScore)),
+      note: doc.layout.singleColumn ? 'Single-column ATS-optimal' : 'Clean 2-column text layer',
+    },
+    {
+      id: 'job-match',
+      label: 'Job Match',
+      score: jobMatchScore,
+      note: jobMatchReport
+        ? `${jobMatchReport.matchedSkills.length} exact skill matches`
+        : 'Paste a job description to score fit',
+    },
+    {
+      id: 'content',
+      label: 'Content Quality',
+      score: contentScore,
+      note: `${quantifiedBullets}/${totalBullets} quantified bullets`,
+    },
+    {
+      id: 'sections',
+      label: 'Section Organization',
+      score: sectionOrgScore,
+      note: sectionsPass ? 'All core sections present' : 'Missing core section(s)',
+    },
+    {
+      id: 'technical',
+      label: 'Technical Elements',
+      score: technicalScore,
+      note: contactPass ? 'Real text PDF + valid contacts' : 'Complete email/phone/location',
+    },
+  ];
+
+  const finalScore = jobMatchReport
+    ? Math.max(15, Math.min(100, Math.round(score * 0.72 + jobMatchReport.overallScore * 0.28)))
+    : Math.max(15, Math.min(100, score));
+
+  const tier: AtsReport['tier'] =
+    finalScore >= 80
+      ? 'Good Foundation'
+      : finalScore >= 50
+      ? 'Weak Alignment'
+      : 'Significant Gaps';
+
   return {
-    score: Math.max(15, Math.min(100, score)),
+    score: finalScore,
+    tier,
     wordCount,
     quantifiedBullets,
     totalBullets,
+    areas,
     checks,
   };
 }
