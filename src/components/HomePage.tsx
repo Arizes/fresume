@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Link2 } from 'lucide-react';
 import { TEMPLATES } from '../data/presets';
 import { createDefaultDocument } from '../data/defaultDocument';
 import { ResumeDocument, TemplateDefinition, TemplateId } from '../types/resume';
@@ -23,7 +23,7 @@ interface HomePageProps {
 const NOOP = () => {};
 const GITHUB_URL = 'https://github.com/Arizes/fresume';
 const HERO_TEMPLATES: TemplateId[] = ['modern', 'combined', 'executive', 'minimalist', 'creative'];
-const GALLERY_TEMPLATES: TemplateId[] = ['modern', 'executive', 'creative', 'minimalist', 'combined', 'tech', 'traditional'];
+const CATEGORIES = ['All', 'Classic', 'Modern', 'Creative', 'Technical', 'Executive'] as const;
 
 function docForTemplate(base: ResumeDocument, tpl: TemplateDefinition): ResumeDocument {
   return {
@@ -47,9 +47,15 @@ function docForTemplate(base: ResumeDocument, tpl: TemplateDefinition): ResumeDo
 }
 
 /** A real, read-only resume page scaled to the width of its frame. */
-const LiveSheet: React.FC<{ doc: ResumeDocument; className?: string; label: string }> = ({ doc, className, label }) => {
+const LiveSheet: React.FC<{ doc: ResumeDocument; className?: string; label: string; lazy?: boolean }> = ({
+  doc,
+  className,
+  label,
+  lazy,
+}) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const [w, setW] = useState(0);
+  const [visible, setVisible] = useState(!lazy);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -57,9 +63,27 @@ const LiveSheet: React.FC<{ doc: ResumeDocument; className?: string; label: stri
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const scale = w ? w / 816 : 0;
+    let io: IntersectionObserver | undefined;
+    if (lazy && 'IntersectionObserver' in window) {
+      io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            setVisible(true);
+            io?.disconnect();
+          }
+        },
+        { rootMargin: '0px 600px' }
+      );
+      io.observe(el);
+    } else {
+      setVisible(true);
+    }
+    return () => {
+      ro.disconnect();
+      io?.disconnect();
+    };
+  }, [lazy]);
+  const scale = w && visible ? w / 816 : 0;
   return (
     <div ref={ref} className={className} data-ui role="img" aria-label={label}>
       {scale > 0 && (
@@ -67,6 +91,130 @@ const LiveSheet: React.FC<{ doc: ResumeDocument; className?: string; label: stri
           <ResumeCanvas doc={doc} onChangeDoc={NOOP} readOnly />
         </div>
       )}
+    </div>
+  );
+};
+
+/** Template previews in a slowly drifting row, with arrows and category filters. */
+const TemplateCarousel: React.FC<{
+  items: { tpl: TemplateDefinition; doc: ResumeDocument }[];
+  onPick: (id: TemplateId) => void;
+}> = ({ items, onPick }) => {
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('All');
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const pausedUntil = useRef(0);
+  const hovering = useRef(false);
+  const pos = useRef(0);
+
+  const shown = useMemo(
+    () => (category === 'All' ? items : items.filter((i) => i.tpl.category === category)),
+    [items, category]
+  );
+  // Only loop (duplicate the row) when there are enough templates to overflow.
+  const looping = shown.length >= 6;
+  const row = looping ? [...shown, ...shown] : shown;
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    el.scrollLeft = 0;
+    pos.current = 0;
+    if (!looping || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    let raf = 0;
+    let onScreen = true;
+    let last = performance.now();
+    const io = new IntersectionObserver((e) => (onScreen = e[0]?.isIntersecting ?? true));
+    io.observe(el);
+
+    const tick = (now: number) => {
+      const dt = Math.min(64, now - last);
+      last = now;
+      const idle = !hovering.current && now > pausedUntil.current && onScreen && !document.hidden;
+      if (idle) {
+        pos.current += dt * 0.028; // about 28px per second
+        const half = el.scrollWidth / 2;
+        if (pos.current >= half) pos.current -= half;
+        el.scrollLeft = pos.current;
+      } else {
+        pos.current = el.scrollLeft;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+    };
+  }, [looping, shown]);
+
+  const step = (dir: 1 | -1) => {
+    const el = trackRef.current;
+    if (!el) return;
+    pausedUntil.current = performance.now() + 5000;
+    const tile = el.querySelector<HTMLElement>('.fh-tile');
+    const amount = tile ? (tile.offsetWidth + 16) * 2 : 400;
+    if (looping) {
+      const half = el.scrollWidth / 2;
+      if (dir === -1 && el.scrollLeft < amount) el.scrollLeft += half;
+      if (dir === 1 && el.scrollLeft > half) el.scrollLeft -= half;
+    }
+    el.scrollBy({ left: dir * amount, behavior: 'smooth' });
+  };
+
+  const hold = () => (pausedUntil.current = performance.now() + 5000);
+
+  return (
+    <div className="fh-carousel fh-in">
+      <div className="fh-carousel-bar">
+        <div className="fh-templates" role="group" aria-label="Filter templates by style">
+          {CATEGORIES.map((c) => (
+            <button key={c} type="button" className="fh-chip" aria-pressed={category === c} onClick={() => setCategory(c)}>
+              {c}
+            </button>
+          ))}
+        </div>
+        <div className="fh-arrows">
+          <button type="button" className="fh-arrow" onClick={() => step(-1)} aria-label="Previous templates">
+            <ChevronLeft size={22} />
+          </button>
+          <button type="button" className="fh-arrow" onClick={() => step(1)} aria-label="Next templates">
+            <ChevronRight size={22} />
+          </button>
+        </div>
+      </div>
+      <div
+        ref={trackRef}
+        className="fh-track"
+        onMouseEnter={() => (hovering.current = true)}
+        onMouseLeave={() => (hovering.current = false)}
+        onFocus={() => (hovering.current = true)}
+        onBlur={() => (hovering.current = false)}
+        onPointerDown={hold}
+        onWheel={hold}
+        onTouchStart={hold}
+      >
+        {row.map(({ tpl, doc }, i) => {
+          const copy = i >= shown.length;
+          return (
+            <button
+              key={`${tpl.id}-${copy ? 'b' : 'a'}`}
+              type="button"
+              className="fh-tile"
+              onClick={() => onPick(tpl.id)}
+              aria-hidden={copy || undefined}
+              tabIndex={copy ? -1 : undefined}
+            >
+              <LiveSheet doc={doc} lazy className="fh-tile-sheet" label={`${tpl.name} resume template`} />
+              <span className="fh-tile-name">{tpl.name}</span>
+              <span className="fh-tile-cat">{tpl.category}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="fh-carousel-note">
+        {shown.length} {category === 'All' ? 'templates' : `${category.toLowerCase()} templates`} · click one to start with it
+      </p>
     </div>
   );
 };
@@ -230,13 +378,7 @@ export const HomePage: React.FC<HomePageProps> = ({ hasWork, onStart, onContinue
     };
   }, [base, heroTpl, name, title]);
 
-  const gallery = useMemo(
-    () =>
-      GALLERY_TEMPLATES.map((id) => TEMPLATES.find((t) => t.id === id)!)
-        .filter(Boolean)
-        .map((tpl) => ({ tpl, doc: docForTemplate(base, tpl) })),
-    [base]
-  );
+  const gallery = useMemo(() => TEMPLATES.map((tpl) => ({ tpl, doc: docForTemplate(base, tpl) })), [base]);
 
   const startHero = () =>
     onStart({ templateId: heroTpl, fullName: name.trim() || undefined, title: title.trim() || undefined });
@@ -361,18 +503,7 @@ export const HomePage: React.FC<HomePageProps> = ({ hasWork, onStart, onContinue
           <h2 id="tpl-h">Pick a template. Change it later.</h2>
           <p>These are live pages drawn by the editor, not pictures. Choose one to start; you can switch any time without retyping.</p>
         </div>
-        <div className="fh-grid fh-in">
-          {gallery.map(({ tpl, doc }) => (
-            <button key={tpl.id} type="button" className="fh-tile" onClick={() => onStart({ templateId: tpl.id })}>
-              <LiveSheet doc={doc} className="fh-tile-sheet" label={`${tpl.name} resume template`} />
-              <span className="fh-tile-name">{tpl.name}</span>
-            </button>
-          ))}
-          <button type="button" className="fh-tile fh-tile-all" onClick={() => onStart()}>
-            <strong>23</strong>
-            <span>See all templates in the editor</span>
-          </button>
-        </div>
+        <TemplateCarousel items={gallery} onPick={(id) => onStart({ templateId: id })} />
       </section>
 
       <section className="fh-faq" id="faq" aria-labelledby="faq-h">
