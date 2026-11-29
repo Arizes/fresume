@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Link2 } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Link2 } from 'lucide-react';
 import { TEMPLATES } from '../data/presets';
 import { createDefaultDocument } from '../data/defaultDocument';
 import { ResumeDocument, TemplateDefinition, TemplateId } from '../types/resume';
@@ -409,13 +409,15 @@ export const HomePage: React.FC<HomePageProps> = ({ hasWork, onStart, onContinue
             resume never leaves your browser.
           </p>
           <div className="fh-hero-actions">
-            <button type="button" className="fh-btn fh-btn--accent" onClick={startHero}>
+            <button type="button" className="fh-btn fh-btn--hero" onClick={startHero}>
               Create my resume
+              <ArrowRight size={24} strokeWidth={2.5} aria-hidden="true" />
             </button>
             <button type="button" className="fh-link" onClick={onImport}>
               Import an existing resume
             </button>
           </div>
+          <p className="fh-hero-note">Free forever · no sign-up · no credit card</p>
 
           <div className="fh-try" data-ui>
             <p>Try it: type here and watch the page.</p>

@@ -148,7 +148,21 @@
 .fh-hero h1 { font-size: var(--step-display); line-height: 1.02; }
 .fh-hero h1 span { display: block; white-space: nowrap; }
 .fh-hero-sub { margin-top: 28px; max-width: 40ch; font-size: var(--step-body); }
-.fh-hero-actions { margin-top: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
+.fh-hero-actions { margin-top: 36px; display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px; }
+.fh-btn--hero {
+  --c: 18px;
+  font-size: clamp(1.25rem, 1rem + 0.6vw, 1.5rem);
+  padding: 0.85em 1.5em 0.85em 1.6em;
+  gap: 0.55em;
+  background: var(--ink);
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+.fh-btn--hero svg { transition: transform 200ms var(--ease-out); }
+.fh-btn--hero:hover { background: #163a66; }
+.fh-btn--hero:hover svg { transform: translateX(4px); }
+.fh-hero-actions .fh-link { font-size: var(--step-body); }
+.fh-hero-note { margin-top: 14px; font-size: 15px; color: var(--muted); }
 
 .fh-try { margin-top: 48px; max-width: 440px; }
 .fh-try p { font-size: var(--step-small); color: var(--muted); margin-bottom: 12px; }
@@ -548,6 +562,7 @@
   .fh-hero h1 { font-size: 9.4vw; }
   .fh-hero-sub { font-size: 16px; }
   .fh-try { margin-top: 36px; }
+  .fh-btn--hero { width: 100%; justify-content: center; }
   .fh-stage { --c: 72px; height: 118vw; margin: 0 calc(var(--margin) * -1); }
   .fh-sheet { left: 16px; top: 24px; width: 640px; }
   .fh-claims-head, .fh-faq { display: block; }
