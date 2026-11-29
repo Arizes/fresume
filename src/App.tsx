@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Columns2, Contact, Minus, Plus, RotateCcw } from 'lucide-react';
+import { Columns2, Contact, ImageOff, Image as ImageIcon, Minus, Plus, RotateCcw } from 'lucide-react';
 import { createBlankDocument, createDefaultDocument, createEmptyEntry, createId, isPristineSample } from './data/defaultDocument';
 import { RoleExamplePreset } from './data/roleExamples';
 import {
@@ -576,6 +576,33 @@ export default function App() {
               <Contact className="h-3.5 w-3.5 text-teal-600" />
               <span>Contacts</span>
             </button>
+            {activeDoc.type === 'resume' && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={activeDoc.layout.showPhoto}
+                onClick={() =>
+                  updateActiveDoc((prev) => ({
+                    ...prev,
+                    updatedAt: new Date().toISOString(),
+                    layout: { ...prev.layout, showPhoto: !prev.layout.showPhoto },
+                  }))
+                }
+                className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold shadow-2xs cursor-pointer ${
+                  activeDoc.layout.showPhoto
+                    ? 'border-slate-200 bg-white text-slate-600 hover:border-teal-400 hover:text-teal-700'
+                    : 'border-dashed border-slate-300 bg-slate-50 text-slate-500 hover:border-teal-400 hover:text-teal-700'
+                }`}
+                title={activeDoc.layout.showPhoto ? 'Hide the profile photo' : 'Show a profile photo'}
+              >
+                {activeDoc.layout.showPhoto ? (
+                  <ImageIcon className="h-3.5 w-3.5 text-teal-600" />
+                ) : (
+                  <ImageOff className="h-3.5 w-3.5" />
+                )}
+                <span>{activeDoc.layout.showPhoto ? 'Photo: on' : 'Photo: off'}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

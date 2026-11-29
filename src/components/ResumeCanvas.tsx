@@ -21,6 +21,8 @@ import {
   Star,
   Trash2,
   Twitter,
+  EyeOff,
+  ImagePlus,
 } from 'lucide-react';
 import {
   BACKGROUNDS,
@@ -464,11 +466,38 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   }) => {
     if (!doc.layout.showPhoto && !opts?.forceShow) return null;
     const photoClass = `photo-${doc.layout.pictureStyle}`;
+    const hasPhoto = Boolean(doc.header.photoDataUrl);
     const src = doc.header.photoDataUrl || DEFAULT_AVATAR_SVG(theme.main, theme.accent);
     const size = opts?.sizePx ? `${opts.sizePx}px` : 'var(--d-photo-size)';
+    const removePhoto = () =>
+      onChangeDoc((prev) => ({ ...prev, updatedAt: new Date().toISOString(), header: { ...prev.header, photoDataUrl: undefined } }));
+    const hidePhoto = () =>
+      onChangeDoc((prev) => ({ ...prev, updatedAt: new Date().toISOString(), layout: { ...prev.layout, showPhoto: false } }));
+    const toolBtn =
+      'inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-semibold leading-none text-slate-700 hover:bg-slate-100 cursor-pointer';
 
     return (
-      <div className={`relative shrink-0 ${opts?.extraClass || ''}`}>
+      // The placeholder silhouette is only a hint while editing; it never prints.
+      <div className={`group/photo relative shrink-0 ${hasPhoto ? '' : 'no-print'} ${opts?.extraClass || ''}`}>
+        {!readOnly && (
+          <div
+            className="no-print absolute left-1/2 top-[calc(100%-2px)] z-20 hidden -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-md border border-slate-200 bg-white p-0.5 shadow-md group-hover/photo:flex group-focus-within/photo:flex"
+            role="toolbar"
+            aria-label="Profile photo"
+          >
+            <button type="button" className={toolBtn} onClick={() => photoInputRef.current?.click()}>
+              <ImagePlus className="h-3 w-3" /> {hasPhoto ? 'Change' : 'Upload'}
+            </button>
+            {hasPhoto && (
+              <button type="button" className={`${toolBtn} hover:!text-rose-600`} onClick={removePhoto}>
+                <Trash2 className="h-3 w-3" /> Remove
+              </button>
+            )}
+            <button type="button" className={toolBtn} onClick={hidePhoto} title="Hide the photo (turn it back on with the Photo button above the page)">
+              <EyeOff className="h-3 w-3" /> Hide
+            </button>
+          </div>
+        )}
         {!readOnly && (
           <input
             ref={photoInputRef}
@@ -491,7 +520,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             borderColor: opts?.borderColor || 'var(--d-color-accent)',
             backgroundColor: '#f8fafc',
           }}
-          title={readOnly ? undefined : 'Click to upload profile photo'}
+          title={readOnly ? undefined : hasPhoto ? 'Click to change your photo' : 'Click to upload a photo (optional)'}
         >
           <img src={src} alt={doc.header.fullName} className="h-full w-full object-cover" />
         </button>
