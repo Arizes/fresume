@@ -1,14 +1,14 @@
 /* Fresumey home page — direction "One motif": the US-Letter sheet with a cut corner. */
 .fh {
-  --bg: #f7f7f7;
-  --surface: #ebebeb;
-  --surface-2: #e1e3e0;
-  --ink: #0d2a1c;
-  --muted: #4f5c55;
-  --accent: #f6e016;
-  --accent-ink: #0d2a1c;
-  --deep: #0d2a1c;
-  --deep-ink: #f7f7f7;
+  --bg: #f1f7fe;
+  --surface: #e1eefc;
+  --surface-2: #cfe3f9;
+  --ink: #0b2545;
+  --muted: #4a6283;
+  --accent: #8ccdff;
+  --accent-ink: #0b2545;
+  --deep: #0e2f57;
+  --deep-ink: #f1f7fe;
 
   --step-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
   --step-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
@@ -68,10 +68,10 @@
   clip-path: polygon(0 0, calc(100% - var(--c)) 0, 100% var(--c), 100% 100%, 0 100%);
   transition: transform 160ms var(--ease-out), background-color 160ms;
 }
-.fh-btn:hover { background: #18432e; }
+.fh-btn:hover { background: #1d4ed8; }
 .fh-btn:active { transform: translateY(1px) scale(0.98); }
 .fh-btn--accent { background: var(--accent); color: var(--accent-ink); }
-.fh-btn--accent:hover { background: #ffee3a; }
+.fh-btn--accent:hover { background: #b0dcff; }
 .fh-link {
   font-weight: 500;
   text-decoration: underline;
@@ -121,14 +121,6 @@
   font-size: 1.35rem;
   letter-spacing: -0.04em;
   text-decoration: none;
-}
-.fh-wordmark i {
-  --c: 7px;
-  display: block;
-  width: 22px;
-  height: 28px;
-  background: var(--ink);
-  clip-path: polygon(0 0, calc(100% - var(--c)) 0, 100% var(--c), 100% 100%, 0 100%);
 }
 .fh-nav ul { display: flex; gap: 28px; list-style: none; margin: 0; padding: 0; font-size: 15px; }
 .fh-nav ul a { text-decoration: none; font-weight: 500; }
@@ -340,28 +332,28 @@
 .fh-ui .ui-file { display: flex; justify-content: space-between; align-items: center; background: #f1f5f9; padding: 10px 12px; margin-top: 12px; font-weight: 600; }
 .fh-ui .ui-file span { font-weight: 400; color: #64748b; font-size: 13px; }
 .fh-ui .ui-bar { height: 6px; background: #e2e8f0; margin-top: 8px; }
-.fh-ui .ui-bar i { display: block; height: 100%; width: 100%; background: #0d9488; }
+.fh-ui .ui-bar i { display: block; height: 100%; width: 100%; background: #0284c7; }
 .fh-ui table { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 13px; }
 .fh-ui td { padding: 6px 0; border-top: 1px solid #e2e8f0; }
-.fh-ui td:last-child { text-align: right; font-weight: 600; color: #0f766e; }
+.fh-ui td:last-child { text-align: right; font-weight: 600; color: #0369a1; }
 .fh-ui .ui-toolbar { display: inline-flex; gap: 2px; background: #0f172a; color: #fff; padding: 4px; margin-bottom: 10px; }
 .fh-ui .ui-toolbar b { width: 28px; height: 26px; display: grid; place-items: center; font-size: 13px; }
-.fh-ui .ui-toolbar b.on { background: #0d9488; }
+.fh-ui .ui-toolbar b.on { background: #0284c7; }
 .fh-ui .ui-entry-title { font-weight: 700; font-size: 15px; }
-.fh-ui .ui-entry-sub { color: #0d9488; font-weight: 600; font-size: 13px; }
+.fh-ui .ui-entry-sub { color: #0284c7; font-weight: 600; font-size: 13px; }
 .fh-ui .ui-entry-date { color: #64748b; font-size: 12px; font-style: italic; }
 .fh-ui ul { margin: 10px 0 0; padding-left: 18px; }
 .fh-ui li { margin-top: 4px; }
-.fh-ui .ui-editing { outline: 2px solid #0d9488; outline-offset: 2px; background: #f0fdfa; }
+.fh-ui .ui-editing { outline: 2px solid #0284c7; outline-offset: 2px; background: #f0f9ff; }
 .fh-ui .ui-caret { display: inline-block; width: 2px; height: 1.1em; background: #0f172a; vertical-align: -0.2em; animation: fh-blink 1s steps(1) infinite; }
 @keyframes fh-blink { 50% { opacity: 0; } }
 .fh-ui .ui-list { display: grid; gap: 6px; }
 .fh-ui .ui-row { display: flex; justify-content: space-between; padding: 9px 12px; background: #f1f5f9; font-weight: 500; }
-.fh-ui .ui-row.sel { background: #0f766e; color: #fff; }
+.fh-ui .ui-row.sel { background: #0369a1; color: #fff; }
 .fh-ui .ui-swatches { display: flex; gap: 8px; margin-top: 14px; }
 .fh-ui .ui-swatches i { width: 28px; height: 28px; display: block; }
 .fh-ui .ui-swatches i.sel { outline: 3px solid #0f172a; outline-offset: 2px; }
-.fh-ui .ui-dl { display: flex; align-items: center; justify-content: center; gap: 8px; background: #0d9488; color: #fff; font-weight: 700; padding: 14px; font-size: 15px; }
+.fh-ui .ui-dl { display: flex; align-items: center; justify-content: center; gap: 8px; background: #0284c7; color: #fff; font-weight: 700; padding: 14px; font-size: 15px; }
 .fh-ui .ui-meta { margin-top: 14px; display: grid; gap: 6px; color: #334155; }
 
 /* ---------- Templates gallery ---------- */
@@ -451,10 +443,10 @@
   height: 1.12em;
   padding: 0 0.2em;
   border: 0;
-  background: #fff8a8;
+  background: #e3f1ff;
   vertical-align: bottom;
 }
-.fh-close input::placeholder { color: #8a8a3a; }
+.fh-close input::placeholder { color: #5d7aa0; }
 .fh-close input:focus { outline: none; background: #fff; }
 .fh-close button {
   --c: 0.3em;
@@ -488,13 +480,13 @@
 }
 .fh-blocks span:nth-child(3n + 1) { background: var(--accent); height: 100%; }
 .fh-blocks span:nth-child(3n + 2) { background: var(--deep-ink); height: 78%; }
-.fh-blocks span:nth-child(3n + 3) { background: #c9d2cc; height: 64%; }
+.fh-blocks span:nth-child(3n + 3) { background: #b9d6f2; height: 64%; }
 .fh-blocks span:last-child { --c: 40px; clip-path: polygon(0 0, calc(100% - var(--c)) 0, 100% var(--c), 100% 100%, 0 100%); }
 .fh-foot-cols { margin-top: 56px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; font-size: 15px; }
 .fh-foot-cols a, .fh-foot-cols button { display: block; margin-top: 8px; text-decoration: none; color: var(--deep-ink); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: left; }
 .fh-foot-cols a:hover, .fh-foot-cols button:hover { text-decoration: underline; text-underline-offset: 4px; }
 .fh-foot-cols strong { font-weight: 600; color: var(--accent); }
-.fh-foot-last { margin-top: 48px; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 14px; color: #c9d2cc; }
+.fh-foot-last { margin-top: 48px; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 14px; color: #b9d6f2; }
 
 /* ---------- Section entrances ---------- */
 .fh-in > * { opacity: 0; transform: translateY(24px); transition: opacity 700ms var(--ease-out), transform 700ms var(--ease-out); }

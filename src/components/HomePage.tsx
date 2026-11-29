@@ -4,6 +4,7 @@ import { TEMPLATES } from '../data/presets';
 import { createDefaultDocument } from '../data/defaultDocument';
 import { ResumeDocument, TemplateDefinition, TemplateId } from '../types/resume';
 import { ResumeCanvas } from './ResumeCanvas';
+import { BrandMark } from './BrandMark';
 import './home.css';
 
 export interface StartOptions {
@@ -244,7 +245,7 @@ export const HomePage: React.FC<HomePageProps> = ({ hasWork, onStart, onContinue
     <div className="fh">
       <nav className="fh-nav" aria-label="Main">
         <a className="fh-wordmark" href="/" aria-label="Fresumey home">
-          <i aria-hidden="true" />
+          <BrandMark size={30} />
           Fresumey
         </a>
         <ul>

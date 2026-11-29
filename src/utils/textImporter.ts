@@ -8,6 +8,7 @@ import { ResumeDocument, SectionEntry, SectionType } from '../types/resume';
  */
 
 type Bucket =
+  | 'contact'
   | 'summary'
   | 'experience'
   | 'education'
@@ -29,6 +30,7 @@ type Bucket =
   | 'freelance';
 
 const HEADINGS: Array<[Bucket, string[]]> = [
+  ['contact', ['contact', 'contacts', 'contact me', 'contact info', 'contact information', 'contact details', 'personal details', 'personal information', 'personal info', 'details', 'get in touch']],
   ['summary', ['summary', 'professional summary', 'career summary', 'executive summary', 'profile', 'professional profile', 'about', 'about me', 'objective', 'career objective', 'overview', 'introduction']],
   ['experience', ['experience', 'work experience', 'professional experience', 'relevant experience', 'employment', 'employment history', 'work history', 'career history', 'professional background', 'experience highlights', 'internships', 'internship experience']],
   ['education', ['education', 'education and training', 'education & training', 'academic background', 'academics', 'academic history', 'training']],
@@ -68,7 +70,7 @@ const DATE_TOKEN = `(?:${MONTH_WORD}\\s*,?\\s*\\d{4}|${SEASON}\\s+\\d{4}|\\d{1,2
 const PRESENT = '(?:present|current|now|today|ongoing)';
 const RANGE_RE = new RegExp(`(${DATE_TOKEN})\\s*(?:-|–|—|to|until|through|~)\\s*(${DATE_TOKEN}|${PRESENT})`, 'i');
 const SINGLE_DATE_RE = new RegExp(`(?:^|[\\s(|,])(${DATE_TOKEN}|expected\\s+${DATE_TOKEN})(?=$|[\\s)|,.])`, 'i');
-const LOCATION_RE = /^(?:remote|hybrid|on-?site|[A-Z][a-zA-Z.'-]+(?: [A-Z][a-zA-Z.'-]+){0,2},\s*(?:[A-Z]{2}|[A-Z][a-z]+(?: [A-Z][a-z]+)?))(?:\s*\((?:remote|hybrid|on-?site)\))?$/;
+const LOCATION_RE = /^(?:remote|hybrid|on-?site|[A-Z][a-zA-Z.'-]+(?: [A-Z][a-zA-Z.'-]+){0,2},\s*(?:[A-Z]{2,3}|[A-Z][a-z]+(?: [A-Z][a-z]+)?)(?:,\s*(?:USA|US|U\.S\.A?\.?|United States|Canada|UK|United Kingdom))?)(?:\s*\((?:remote|hybrid|on-?site)\))?$/;
 const DEGREE_RE = /bachelor|master|b\.?s\.?\b|b\.?a\.?\b|m\.?s\.?\b|m\.?b\.?a|ph\.?d|associate|diploma|degree|ged\b/i;
 
 function normalizeHeading(line: string): string {
@@ -79,6 +81,15 @@ function normalizeHeading(line: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+/** True when the line is a resume section heading (used by the PDF layout pass). */
+export function isSectionHeading(line: string): boolean {
+  return detectHeading(line) !== null;
+}
+
+/** Per-entry list captions such as "Accomplishments / Tasks" or "Key Achievements:". */
+const LIST_WORD = '(?:key\\s+)?(?:accomplishments?|achievements?|responsibilities|duties|tasks|highlights|contributions|key results|results|impact|relevant coursework|coursework|courses)';
+const LIST_LABEL_RE = new RegExp(`^${LIST_WORD}(?:\\s*(?:/|&|,|and)\\s*${LIST_WORD})*\\s*:?$`, 'i');
 
 function detectHeading(line: string): Bucket | null {
   if (line.length > 48 || BULLET_RE.test(line)) return null;
@@ -139,7 +150,7 @@ function cleanup(s: string): string {
 
 function splitParts(line: string, splitAllCommas = false): string[] {
   if (splitAllCommas) {
-    return line.split(/\s+\|\s+|\s+[–—]\s+|\s+-\s+|\t+|\s{3,}|,\s+|\s+at\s+/).map(cleanup).filter(Boolean);
+    return line.split(/\s+\|\s+|\s+[–—]\s+|\s+-\s+|\t+|\s{3,}|,\s+/).map(cleanup).filter(Boolean);
   }
   return line
     .split(/\s+\|\s+|\s+[–—]\s+|\s+-\s+|\s+·\s+|\t+|\s{3,}|,\s+(?=[A-Z][a-z]+(?:\s|$))(?![A-Z]{2}\b)|\s+at\s+/)
@@ -177,7 +188,7 @@ function splitList(lines: string[]): string[] {
       return withoutLabel.split(/\s*[,;•|·▪●]\s*|\s{2,}|\t/);
     })
     .map((s) => cleanup(s.replace(/^and\s+/i, '')))
-    .filter((s) => s.length > 1 && s.length < 48);
+    .filter((s) => s.length > 1 && s.length <= 70);
 }
 
 function dedupe(items: string[]): string[] {
@@ -206,6 +217,18 @@ function parseTimeline(lines: string[], bucket: Bucket): SectionEntry[] {
     const text = raw.replace(BULLET_RE, '').trim();
     if (!text) continue;
     const c = cur as SectionEntry | null;
+
+    if (!isBullet && c && LIST_LABEL_RE.test(text)) {
+      c.listLabel = text.replace(/:\s*$/, '');
+      headerLines = 99; // anything after the caption is body text
+      continue;
+    }
+
+    // Plain paragraph under a captioned entry → one bullet per paragraph.
+    if (!isBullet && c && headerLines === 99 && (!c.bullets?.length || (text.length > 40 && !/^[a-z0-9(]/.test(text)))) {
+      c.bullets!.push(text);
+      continue;
+    }
 
     if (isBullet) {
       if (!c) start(bucket === 'education' ? 'Degree' : 'Role');
@@ -237,13 +260,32 @@ function parseTimeline(lines: string[], bucket: Bucket): SectionEntry[] {
       c && !entryHasBody && headerLines < 3 && (!c.subtitle || !c.startDate && !c.endDate || !c.location);
 
     if (canExtend && c) {
-      if (named[0] && !c.subtitle) c.subtitle = named.slice(0, 2).join(', ');
-      else if (named[0] && c.subtitle && !location && named.length === 1 && isLocation(named[0])) c.location = named[0];
-      if (location && !c.location) c.location = location;
-      if (s && !c.startDate) c.startDate = s;
-      if (e && !c.endDate) c.endDate = e;
-      headerLines++;
-      continue;
+      let used = false;
+      if (named[0] && !c.subtitle) {
+        c.subtitle = location || s || e ? named.slice(0, 2).join(', ') : rest;
+        used = true;
+      }
+      if (location && !c.location) {
+        c.location = location;
+        used = true;
+      }
+      if (s && !c.startDate) {
+        c.startDate = s;
+        used = true;
+      }
+      if (e && !c.endDate) {
+        c.endDate = e;
+        used = true;
+      }
+      if (used) {
+        headerLines++;
+        continue;
+      }
+      // Nothing to fill in: it is body text, not part of the entry header.
+      if (text.length > 25) {
+        c.bullets!.push(text);
+        continue;
+      }
     }
 
     if (!named.length && (s || e) && c) {
@@ -337,7 +379,18 @@ export function parseRawResumeText(rawText: string, baseDoc: ResumeDocument): Re
   const buckets = new Map<Bucket, string[]>();
   let current: Bucket | null = null;
   for (const line of lines) {
-    const heading = detectHeading(line);
+    let heading = detectHeading(line);
+    // "Accomplishments:" / "Highlights" under a job is a list caption, not a new section
+    // (section headings are usually set in capitals).
+    if (
+      heading &&
+      current &&
+      TIMELINE.includes(current) &&
+      LIST_LABEL_RE.test(line) &&
+      line !== line.toUpperCase()
+    ) {
+      heading = null;
+    }
     if (heading) {
       current = heading;
       if (!buckets.has(heading)) buckets.set(heading, []);
@@ -354,7 +407,7 @@ export function parseRawResumeText(rawText: string, baseDoc: ResumeDocument): Re
         continue;
       }
     }
-    if (current) buckets.get(current)!.push(line);
+    if (current && current !== 'contact') buckets.get(current)!.push(line);
     else headerLines.push(line);
   }
 
@@ -394,7 +447,7 @@ export function parseRawResumeText(rawText: string, baseDoc: ResumeDocument): Re
         title = piece;
         continue;
       }
-      if (piece.length > 40) summaryFromHeader.push(piece);
+      if (piece.length > 40 || (fullName && title && /[a-z]{2}/i.test(piece))) summaryFromHeader.push(piece);
     }
   }
   if (!fullName && lines[0] && !isContactLine(lines[0]) && lines[0].length <= 40) fullName = lines[0];
@@ -414,7 +467,7 @@ export function parseRawResumeText(rawText: string, baseDoc: ResumeDocument): Re
   // 3. Sections.
   const sections: ResumeDocument['sections'] = {};
   for (const [bucket, bLines] of buckets) {
-    if (bucket === 'summary' || bLines.length === 0) continue;
+    if (bucket === 'summary' || bucket === 'contact' || bLines.length === 0) continue;
     let entries: SectionEntry[] = [];
     if (TIMELINE.includes(bucket)) {
       entries = parseTimeline(bLines, bucket);

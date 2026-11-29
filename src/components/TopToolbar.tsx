@@ -19,6 +19,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { DocumentType, ResumeDocument } from '../types/resume';
+import { BrandMark } from './BrandMark';
 
 export type ActiveTopPanel = 'layout' | 'fonts' | 'themes' | 'preferences' | null;
 
@@ -98,13 +99,11 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             title="Back to the Fresumey home page"
             className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg text-left"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-teal-500 to-slate-800 font-bold text-white shadow-sm">
-              F
-            </div>
+            <BrandMark size={32} className="shrink-0 drop-shadow-sm" />
             <div className="hidden leading-none sm:block">
               <div className="flex items-center gap-1.5">
                 <span className="text-base font-bold tracking-tight text-slate-900">Fresumey</span>
-                <span className="hidden rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200 xl:inline">
+                <span className="hidden rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700 ring-1 ring-sky-200 xl:inline">
                   All Pro Free
                 </span>
               </div>

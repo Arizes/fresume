@@ -5,6 +5,9 @@
  *  - .pdf       → Mozilla pdf.js (lazy-loaded), lines rebuilt from glyph positions
  */
 
+import { layoutPdfText, PdfPage } from './pdfLayout';
+import { isSectionHeading } from './textImporter';
+
 async function inflate(bytes: Uint8Array, format: 'deflate' | 'deflate-raw'): Promise<Uint8Array> {
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('Your browser cannot unzip files. Try a current Chrome, Edge, Firefox or Safari.');
@@ -97,51 +100,23 @@ export async function extractTextFromPdf(buffer: ArrayBuffer): Promise<string> {
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
-  const out: string[] = [];
-
+  const pages: PdfPage[] = [];
   for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
     const page = await pdf.getPage(pageNo);
     const content = await page.getTextContent();
-    const items = (content.items as unknown[]).filter(
-      (it): it is PdfTextItem => typeof (it as PdfTextItem).str === 'string'
-    );
-
-    // Group glyph runs into visual lines by baseline.
-    type Line = { y: number; size: number; parts: { x: number; end: number; str: string }[] };
-    const lines: Line[] = [];
-    for (const it of items) {
-      if (!it.str.trim() && it.str !== ' ') continue;
-      const x = it.transform[4];
-      const y = it.transform[5];
-      const size = Math.abs(it.transform[3]) || it.height || 10;
-      let line = lines.find((l) => Math.abs(l.y - y) < Math.max(2, size * 0.35));
-      if (!line) {
-        line = { y, size, parts: [] };
-        lines.push(line);
-      }
-      line.parts.push({ x, end: x + it.width, str: it.str });
-    }
-
-    lines.sort((a, b) => b.y - a.y);
-    for (const line of lines) {
-      line.parts.sort((a, b) => a.x - b.x);
-      let text = '';
-      let prevEnd: number | null = null;
-      for (const part of line.parts) {
-        if (prevEnd !== null) {
-          const gap = part.x - prevEnd;
-          // Wide gaps usually separate a title from a right-aligned date.
-          if (gap > line.size * 2.5) text += ' | ';
-          else if (gap > line.size * 0.18 && !text.endsWith(' ') && !part.str.startsWith(' ')) text += ' ';
-        }
-        text += part.str;
-        prevEnd = part.end;
-      }
-      const clean = text.replace(/\s+/g, ' ').replace(/(\s*\|\s*)+/g, ' | ').trim();
-      if (clean && clean !== '|') out.push(clean);
-    }
+    const items = (content.items as unknown[])
+      .filter((it): it is PdfTextItem => typeof (it as PdfTextItem).str === 'string')
+      .map((it) => ({
+        str: it.str,
+        x: it.transform[4],
+        y: it.transform[5],
+        w: it.width,
+        size: Math.abs(it.transform[3]) || it.height || 10,
+      }));
+    pages.push({ width: page.getViewport({ scale: 1 }).width, items });
   }
 
+  const out = layoutPdfText(pages, isSectionHeading);
   if (out.join('').replace(/\s/g, '').length < 20) {
     throw new Error(
       'This PDF has no selectable text (it is probably a scanned image). Upload the original .docx, or paste the text below.'
