@@ -135,10 +135,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div>
               <h3 id="auth-modal-title" className="text-sm font-bold text-slate-900">
                 {user
-                  ? 'Your Fresume Account'
+                  ? 'Your Fresumey Account'
                   : mode === 'signup'
                   ? 'Save Multiple Resumes (Free)'
-                  : 'Sign In to Fresume'}
+                  : 'Sign In to Fresumey'}
               </h3>
               <p className="text-[11px] text-slate-500">
                 {user

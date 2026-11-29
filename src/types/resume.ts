@@ -16,7 +16,14 @@ export type TemplateId =
   | 'it'
   | 'minimalist'
   | 'traditional'
-  | 'combined';
+  | 'combined'
+  | 'foundation'
+  | 'heritage'
+  | 'expanse'
+  | 'impact'
+  | 'precision'
+  | 'endurance'
+  | 'pulse';
 
 export type TemplateHeaderStyle =
   | 'creative-banner'
@@ -34,7 +41,14 @@ export type TemplateHeaderStyle =
   | 'general-chevron'
   | 'it-3zone-card'
   | 'tech-dual-card'
-  | 'combined-asymmetric';
+  | 'combined-asymmetric'
+  | 'foundation-editorial'
+  | 'heritage-framed'
+  | 'expanse-panoramic'
+  | 'impact-stripe'
+  | 'precision-swiss'
+  | 'endurance-topbar'
+  | 'pulse-ribbon';
 
 export type TemplateHeadingStyle =
   | 'accent-underline'
@@ -108,7 +122,14 @@ export type SpecializedSectionType =
   | 'testimonials'
   | 'volunteer';
 
-export type SectionType = CoreSectionType | SpecializedSectionType;
+export type CustomSectionType = `custom-${string}`;
+export type SectionType = CoreSectionType | SpecializedSectionType | CustomSectionType;
+
+export interface CustomSectionDefinition {
+  id: CustomSectionType;
+  label: string;
+  kind: 'timeline' | 'simple' | 'skills';
+}
 
 export interface SectionEntry {
   id: string;
@@ -154,6 +175,9 @@ export interface CoverLetterData {
   salutation: string;
   bodyParagraphs: string[];
   signOff: string;
+  showSignature?: boolean;
+  signatureText?: string;
+  signatureStyle?: 'script' | 'italic-serif' | 'clean';
 }
 
 export interface LayoutConfig {
@@ -179,6 +203,7 @@ export interface TypographyConfig {
   fontSize: number;      // px (11 to 17)
   wordSpacing: number;   // px (-1 to 4)
   letterSpacing: number; // px (-0.4 to 1.8)
+  lineHeight?: number;   // multiplier (1.2 to 1.8, default 1.46)
 }
 
 export interface PreferencesConfig {
@@ -203,12 +228,17 @@ export interface ResumeDocument {
   updatedAt: string;
   templateId: TemplateId;
   themeId: string;
+  customTheme?: {
+    main: string;
+    accent: string;
+  };
   fontId: string;
   backgroundId: string;
   applyColorToBackground: boolean;
   layout: LayoutConfig;
   typography: TypographyConfig;
   preferences: PreferencesConfig;
+  customSections?: CustomSectionDefinition[];
   sectionTitles: Partial<Record<SectionType, string>>;
   sectionSettings: Partial<Record<SectionType, SectionStyleSettings>>;
   header: HeaderData;
@@ -217,6 +247,15 @@ export interface ResumeDocument {
   targetJobTitle?: string;
   targetCompany?: string;
   targetJobDescription?: string;
+}
+
+export type AiProviderKind = 'local' | 'anthropic' | 'openai' | 'gemini' | 'ollama';
+
+export interface AiProviderConfig {
+  provider: AiProviderKind;
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
 }
 
 export type JobApplicationStatus = 'saved' | 'applied' | 'interviewing' | 'offer' | 'rejected';

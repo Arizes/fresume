@@ -4,8 +4,23 @@ export function createId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
 
-export function createEmptyEntry(sectionType: SectionType): SectionEntry {
+export function createEmptyEntry(
+  sectionType: SectionType,
+  customKind?: 'timeline' | 'simple' | 'skills'
+): SectionEntry {
   const id = createId();
+  if (customKind === 'skills') {
+    return { id, title: 'New Item', level: 4 };
+  }
+  if (customKind === 'simple') {
+    return {
+      id,
+      title: 'Title or Highlight',
+      subtitle: 'Organization / Context',
+      startDate: '2025-06',
+      description: 'Brief context on impact, scope, or recognition.',
+    };
+  }
   switch (sectionType) {
     case 'skills':
     case 'soft-skills':
@@ -152,7 +167,7 @@ export function createDefaultDocument(
       projects: [
         {
           id: createId(),
-          title: 'Fresume Open-Source Builder',
+          title: 'Fresumey Open-Source Builder',
           subtitle: 'Creator & Maintainer',
           startDate: '2025-01',
           endDate: 'present',

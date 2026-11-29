@@ -1,6 +1,6 @@
-# Fresume
+# Fresumey
 
-**Fresume** is a free, open-source, privacy-first resume and cover letter builder inspired by modern WYSIWYG document editors — with **every premium feature unlocked out of the box**, zero paywalls, zero watermarks, and unlimited pages and documents.
+**Fresumey** is a free, open-source, privacy-first resume and cover letter builder inspired by modern WYSIWYG document editors — with **every premium feature unlocked out of the box**, zero paywalls, zero watermarks, and unlimited pages and documents.
 
 ## Features (All 100% Free)
 
@@ -35,4 +35,4 @@ npm run preview
 
 ## License
 
-MIT © Fresume Contributors
+MIT © Fresumey Contributors

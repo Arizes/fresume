@@ -3,30 +3,40 @@ import {
   AlertTriangle,
   Bookmark,
   CheckCircle2,
+  Eye,
   FileUp,
   LayoutGrid,
   Mail,
   Plus,
   ShieldCheck,
   Sparkles,
+  Target,
   Trash2,
   Upload,
   Wand2,
   X,
 } from 'lucide-react';
 import { SECTION_MAP, TEMPLATES } from '../data/presets';
+import { ROLE_EXAMPLES, RoleExamplePreset } from '../data/roleExamples';
 import { createId } from '../data/defaultDocument';
 import { ResumeDocument, SavedSnippet, SectionType, TemplateDefinition } from '../types/resume';
 import { analyzeResumeAts, generateBulletSuggestions } from '../utils/atsAnalyzer';
+import { CoverLetterTone, generateTailoredCoverLetter } from '../utils/careerToolkit';
+import { buildPlainTextResume } from '../utils/exporters';
+import { extractResumeTextFromFile } from '../utils/fileImporter';
+import { analyzeJobMatch } from '../utils/jobMatcher';
 import { parseRawResumeText } from '../utils/textImporter';
+import { CareerToolkitPanel } from './CareerToolkitPanel';
+import { JobMatcherPanel } from './JobMatcherPanel';
 import { TemplatePreviewCard } from './TemplatePreviewCard';
 
 export type SidebarTool =
   | 'ats'
-  | 'import'
+  | 'job-match'
   | 'templates'
-  | 'saved'
+  | 'import'
   | 'optimizer'
+  | 'saved'
   | 'cover-letter'
   | null;
 
@@ -38,7 +48,8 @@ interface LeftSidebarProps {
   savedSnippets: SavedSnippet[];
   onDeleteSnippet: (id: string) => void;
   onImportJsonDoc: (imported: ResumeDocument) => void;
-  onSwitchToCoverLetter: () => void;
+  onCreateFromExample: (example: RoleExamplePreset) => void;
+  onSwitchToCoverLetter: (customCoverLetter?: ResumeDocument['coverLetter'], title?: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -50,16 +61,39 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   savedSnippets,
   onDeleteSnippet,
   onImportJsonDoc,
+  onCreateFromExample,
   onSwitchToCoverLetter,
   onNotify,
 }) => {
   const [rawPasteText, setRawPasteText] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importingFile, setImportingFile] = useState(false);
+  const [isDragOverImport, setIsDragOverImport] = useState(false);
+
+  const [templateTab, setTemplateTab] = useState<'templates' | 'examples'>('templates');
   const [templateCat, setTemplateCat] = useState<string>('All');
   const [keepCurrentStyle, setKeepCurrentStyle] = useState(false);
+  const [showAtsPlainText, setShowAtsPlainText] = useState(false);
+
+  // One-click tailored cover letter generator state
+  const [clCompany, setClCompany] = useState(doc.targetCompany || doc.coverLetter.companyName || '');
+  const [clRole, setClRole] = useState(doc.targetJobTitle || doc.header.title || '');
+  const [clRecipient, setClRecipient] = useState(doc.coverLetter.recipientName || 'Hiring Manager');
+  const [clTone, setClTone] = useState<CoverLetterTone>('professional');
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const atsReport = useMemo(() => analyzeResumeAts(doc), [doc]);
   const bulletSuggestions = useMemo(() => generateBulletSuggestions(doc), [doc]);
+  const jobMatchScore = useMemo(() => {
+    if (!doc.targetJobDescription || doc.targetJobDescription.trim().length < 25) return null;
+    return analyzeJobMatch(doc, doc.targetJobDescription).overallScore;
+  }, [doc]);
+
+  const plainTextPreview = useMemo(
+    () => (showAtsPlainText ? buildPlainTextResume(doc) : ''),
+    [doc, showAtsPlainText]
+  );
 
   const tools: Array<{
     id: Exclude<SidebarTool, null>;
@@ -75,14 +109,31 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       icon: <ShieldCheck className="h-4 w-4" />,
       badge: `${atsReport.score}`,
     },
-    { id: 'templates', label: 'Templates (16)', shortLabel: 'Templates', icon: <LayoutGrid className="h-4 w-4" /> },
-    { id: 'import', label: 'Import Content', shortLabel: 'Import', icon: <FileUp className="h-4 w-4" /> },
+    {
+      id: 'job-match',
+      label: 'Resume Job Matcher',
+      shortLabel: 'Match',
+      icon: <Target className="h-4 w-4" />,
+      badge: jobMatchScore !== null ? `${jobMatchScore}` : undefined,
+    },
+    {
+      id: 'templates',
+      label: 'Templates & Examples',
+      shortLabel: 'Templates',
+      icon: <LayoutGrid className="h-4 w-4" />,
+    },
     {
       id: 'optimizer',
-      label: 'Content Optimizer',
-      shortLabel: 'Optimize',
+      label: 'AI Writing Toolkit',
+      shortLabel: 'Toolkit',
       icon: <Sparkles className="h-4 w-4" />,
       badge: bulletSuggestions.length > 0 ? `${bulletSuggestions.length}` : undefined,
+    },
+    {
+      id: 'import',
+      label: 'Import Resume',
+      shortLabel: 'Import',
+      icon: <FileUp className="h-4 w-4" />,
     },
     {
       id: 'saved',
@@ -91,12 +142,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       icon: <Bookmark className="h-4 w-4" />,
       badge: savedSnippets.length > 0 ? `${savedSnippets.length}` : undefined,
     },
-    { id: 'cover-letter', label: 'Cover Letter', shortLabel: 'Letter', icon: <Mail className="h-4 w-4" /> },
+    {
+      id: 'cover-letter',
+      label: 'Cover Letter Studio',
+      shortLabel: 'Letter',
+      icon: <Mail className="h-4 w-4" />,
+    },
   ];
 
   const handleApplyTemplate = (tpl: TemplateDefinition) => {
     onChangeDoc((prev) => {
-      // Preserve any custom/specialized sections the user added when switching layouts
       const existingAll = [...prev.layout.leftSections, ...prev.layout.rightSections];
       let nextLeft = prev.layout.leftSections;
       let nextRight = prev.layout.rightSections;
@@ -111,7 +166,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         prev.templateId === 'functional' ||
         prev.templateId === 'college'
       ) {
-        // Restore standard left-main / right-sidebar balance when leaving specialized sidebar templates
         const defaultLeft: SectionType[] = ['experience', 'projects', 'education'];
         const defaultRight: SectionType[] = ['skills', 'achievements', 'languages', 'interests'];
         const defaultSet = new Set([...defaultLeft, ...defaultRight]);
@@ -140,25 +194,44 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     onNotify(`Applied "${tpl.name}" template`);
   };
 
-  const handleJsonUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+  const processImportedFile = async (file: File) => {
+    setImportError(null);
+    const ext = file.name.toLowerCase().split('.').pop() || '';
+    if (ext === 'json' || file.type === 'application/json') {
       try {
-        const parsed = JSON.parse(String(reader.result));
+        const text = await file.text();
+        const parsed = JSON.parse(text);
         if (parsed && parsed.header && parsed.layout) {
           onImportJsonDoc({ ...parsed, id: createId(), updatedAt: new Date().toISOString() });
           onNotify('Imported JSON resume');
           onSelectTool(null);
         } else {
-          onNotify('Invalid Fresume JSON file');
+          setImportError('Invalid Fresumey JSON file structure.');
         }
       } catch {
-        onNotify('Could not parse JSON file');
+        setImportError('Could not parse JSON file.');
       }
-    };
-    reader.readAsText(file);
+      return;
+    }
+
+    setImportingFile(true);
+    try {
+      const extractedText = await extractResumeTextFromFile(file);
+      const updated = parseRawResumeText(extractedText, doc);
+      onChangeDoc(() => updated);
+      onNotify(`Imported "${file.name}" into canvas`);
+      onSelectTool(null);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Failed to extract resume text from file.');
+    } finally {
+      setImportingFile(false);
+    }
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) void processImportedFile(file);
+    e.target.value = '';
   };
 
   const handleParseText = () => {
@@ -223,13 +296,42 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     onNotify(`Inserted saved "${snippet.entry.title}" entry`);
   };
 
+  const handleGenerateTailoredCoverLetter = (createSeparate: boolean) => {
+    const jdMatch =
+      doc.targetJobDescription && doc.targetJobDescription.trim().length > 25
+        ? analyzeJobMatch(doc, doc.targetJobDescription)
+        : null;
+    const generated = generateTailoredCoverLetter({
+      doc,
+      companyName: clCompany,
+      targetRole: clRole,
+      recipientName: clRecipient,
+      tone: clTone,
+      matchedSkills: jdMatch?.matchedSkills,
+      missingSkillsToAddress: jdMatch?.missingSkills,
+    });
+
+    if (createSeparate) {
+      const title = `${clRole || doc.header.title || 'Role'} — ${clCompany || 'Cover Letter'}`;
+      onSwitchToCoverLetter(generated, title);
+    } else {
+      onChangeDoc((prev) => ({
+        ...prev,
+        type: 'cover-letter',
+        updatedAt: new Date().toISOString(),
+        coverLetter: generated,
+      }));
+      onNotify('Generated tailored cover letter on canvas');
+    }
+  };
+
   const drawerWidthClass =
-    activeTool === 'templates' ? 'w-[min(90vw,492px)]' : 'w-[min(88vw,390px)]';
+    activeTool === 'templates' ? 'w-[min(90vw,496px)]' : 'w-[min(88vw,408px)]';
 
   return (
     <>
       {/* Left Floating Rail */}
-      <aside className="no-print fixed left-3 top-20 z-30 flex flex-col gap-1.5 rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur-md">
+      <aside className="no-print fixed left-3 top-20 z-30 flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur-md">
         {tools.map((tool) => {
           const isActive = activeTool === tool.id;
           return (
@@ -237,7 +339,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               key={tool.id}
               type="button"
               onClick={() => onSelectTool(isActive ? null : tool.id)}
-              className={`group relative flex flex-col items-center gap-1 rounded-xl px-2 py-2.5 text-[10px] font-semibold transition-all cursor-pointer ${
+              className={`group relative flex flex-col items-center gap-1 rounded-xl px-2 py-2 text-[10px] font-semibold transition-all cursor-pointer ${
                 isActive
                   ? 'bg-teal-600 text-white shadow-sm'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -279,7 +381,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </div>
 
           <div className="panel-scroll flex-1 overflow-y-auto p-4 text-xs">
-            {/* 1. ATS CHECKER */}
+            {/* 1. UPGRADED 5-AREA ATS CHECKER + PLAIN-TEXT PARSER VIEW */}
             {activeTool === 'ats' && (
               <div className="space-y-4">
                 <div className="flex items-center gap-4 rounded-xl bg-slate-900 p-4 text-white">
@@ -287,119 +389,289 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     <span className="text-xl font-bold">{atsReport.score}</span>
                     <span className="text-[9px] uppercase tracking-wider text-teal-300">/ 100</span>
                   </div>
-                  <div>
-                    <div className="text-sm font-bold">
-                      {atsReport.score >= 85
-                        ? 'ATS Ready'
-                        : atsReport.score >= 65
-                        ? 'Good — Room to Polish'
-                        : 'Needs Attention'}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-sm font-bold">{atsReport.tier}</span>
                     </div>
                     <p className="mt-0.5 text-[11px] text-slate-300">
-                      {atsReport.wordCount} words · {atsReport.quantifiedBullets}/{atsReport.totalBullets} quantified bullets
+                      {atsReport.wordCount} words · {atsReport.quantifiedBullets}/
+                      {atsReport.totalBullets} quantified bullets
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowAtsPlainText((v) => !v)}
+                      className="mt-2 inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-[10px] font-semibold text-teal-200 hover:bg-white/20 cursor-pointer"
+                    >
+                      <Eye className="h-3 w-3" />
+                      {showAtsPlainText ? 'Back to Score Breakdown' : 'ATS Plain-Text Parser View'}
+                    </button>
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  {atsReport.checks.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 p-3"
-                    >
-                      {item.passed ? (
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                      ) : (
-                        <AlertTriangle
-                          className={`mt-0.5 h-4 w-4 shrink-0 ${
-                            item.severity === 'error' ? 'text-rose-500' : 'text-amber-500'
-                          }`}
-                        />
-                      )}
-                      <div>
-                        <div className="font-semibold text-slate-800">{item.label}</div>
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                          {item.detail}
-                        </p>
-                      </div>
+                {showAtsPlainText ? (
+                  <div className="space-y-2">
+                    <div className="rounded-lg bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
+                      This is the exact linear text layer ATS systems extract from your Fresumey PDF.
                     </div>
-                  ))}
-                </div>
+                    <pre className="panel-scroll max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[10.5px] leading-relaxed text-slate-700">
+                      {plainTextPreview}
+                    </pre>
+                  </div>
+                ) : (
+                  <>
+                    {/* 5-Area Breakdown */}
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        5-Area ATS Breakdown
+                      </div>
+                      {atsReport.areas.map((area) => (
+                        <div key={area.id} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-semibold text-slate-800">{area.label}</span>
+                            <span className="font-bold text-teal-700">{area.score}/100</span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                            <div
+                              className={`h-full rounded-full ${
+                                area.score >= 80
+                                  ? 'bg-emerald-500'
+                                  : area.score >= 55
+                                  ? 'bg-amber-500'
+                                  : 'bg-rose-500'
+                              }`}
+                              style={{ width: `${area.score}%` }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-slate-500">
+                            <span>{area.note}</span>
+                            {area.id === 'job-match' && (
+                              <button
+                                type="button"
+                                onClick={() => onSelectTool('job-match')}
+                                className="font-semibold text-teal-700 hover:underline cursor-pointer"
+                              >
+                                Match JD →
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* One-click Format Auto-Correction */}
+                    {!doc.layout.singleColumn && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChangeDoc((prev) => ({
+                            ...prev,
+                            updatedAt: new Date().toISOString(),
+                            layout: { ...prev.layout, singleColumn: true },
+                          }));
+                          onNotify('Switched to ATS Single-Column layout');
+                        }}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 py-2 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 cursor-pointer"
+                      >
+                        <Wand2 className="h-3.5 w-3.5" /> Auto-Fix: Switch to Strict Single-Column ATS
+                      </button>
+                    )}
+
+                    {/* Detailed Checks */}
+                    <div className="space-y-2">
+                      {atsReport.checks.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 p-3"
+                        >
+                          {item.passed ? (
+                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                          ) : (
+                            <AlertTriangle
+                              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                                item.severity === 'error' ? 'text-rose-500' : 'text-amber-500'
+                              }`}
+                            />
+                          )}
+                          <div>
+                            <div className="font-semibold text-slate-800">{item.label}</div>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                              {item.detail}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
-            {/* 2. TEMPLATES (All 16 with Real Live Scaled Miniature Previews) */}
+            {/* 2. RESUME JOB MATCHER */}
+            {activeTool === 'job-match' && (
+              <JobMatcherPanel
+                doc={doc}
+                onChangeDoc={onChangeDoc}
+                onOpenCoverLetterGenerator={() => onSelectTool('cover-letter')}
+                onNotify={onNotify}
+              />
+            )}
+
+            {/* 3. TEMPLATES (16) + INDUSTRY ROLE EXAMPLES (6) */}
             {activeTool === 'templates' && (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap gap-1">
-                    {['All', 'Modern', 'Classic', 'Technical', 'Executive', 'Creative'].map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setTemplateCat(cat)}
-                        className={`rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer ${
-                          templateCat === cat
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setTemplateTab('templates')}
+                    className={`rounded-lg py-1.5 cursor-pointer ${
+                      templateTab === 'templates'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Templates ({TEMPLATES.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTemplateTab('examples')}
+                    className={`rounded-lg py-1.5 cursor-pointer ${
+                      templateTab === 'examples'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Role Examples ({ROLE_EXAMPLES.length})
+                  </button>
+                </div>
+
+                {templateTab === 'templates' ? (
+                  <>
+                    <div className="flex flex-wrap gap-1">
+                      {['All', 'Modern', 'Classic', 'Technical', 'Executive', 'Creative'].map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setTemplateCat(cat)}
+                          className={`rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                            templateCat === cat
+                              ? 'bg-slate-900 text-white'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+
+                    <label className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-700 cursor-pointer">
+                      <span>Keep my current colors &amp; font when switching</span>
+                      <input
+                        type="checkbox"
+                        checked={keepCurrentStyle}
+                        onChange={(e) => setKeepCurrentStyle(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-teal-600"
+                      />
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      {TEMPLATES.filter((t) => templateCat === 'All' || t.category === templateCat).map(
+                        (tpl) => (
+                          <TemplatePreviewCard
+                            key={tpl.id}
+                            template={tpl}
+                            baseDoc={doc}
+                            active={doc.templateId === tpl.id}
+                            keepCurrentStyle={keepCurrentStyle}
+                            onSelect={handleApplyTemplate}
+                          />
+                        )
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-2.5">
+                    <p className="text-[11px] text-slate-500">
+                      Start a new recruiter-tested resume pre-filled for your target role and industry. Your current document stays untouched.
+                    </p>
+                    {ROLE_EXAMPLES.map((ex) => (
+                      <div
+                        key={ex.id}
+                        className="rounded-xl border border-slate-200 bg-white p-3.5 transition-colors hover:border-teal-400"
                       >
-                        {cat}
-                      </button>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900">{ex.role}</span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                            {ex.category}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                          {ex.tagline}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onCreateFromExample(ex);
+                            onSelectTool(null);
+                          }}
+                          className="mt-2.5 flex w-full items-center justify-center gap-1 rounded-lg bg-slate-900 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-700 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Create From {ex.role} Example
+                        </button>
+                      </div>
                     ))}
                   </div>
-                </div>
-
-                <label className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-700 cursor-pointer">
-                  <span>Keep my current colors &amp; font when switching</span>
-                  <input
-                    type="checkbox"
-                    checked={keepCurrentStyle}
-                    onChange={(e) => setKeepCurrentStyle(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-teal-600"
-                  />
-                </label>
-
-                <div className="grid grid-cols-2 gap-3">
-                  {TEMPLATES.filter((t) => templateCat === 'All' || t.category === templateCat).map(
-                    (tpl) => (
-                      <TemplatePreviewCard
-                        key={tpl.id}
-                        template={tpl}
-                        baseDoc={doc}
-                        active={doc.templateId === tpl.id}
-                        keepCurrentStyle={keepCurrentStyle}
-                        onSelect={handleApplyTemplate}
-                      />
-                    )
-                  )}
-                </div>
+                )}
               </div>
             )}
 
-            {/* 3. IMPORT CONTENT */}
+            {/* 4. MULTI-FORMAT IMPORT (JSON, DOCX, PDF, TXT, MD) */}
             {activeTool === 'import' && (
               <div className="space-y-4">
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragOverImport(true);
+                  }}
+                  onDragLeave={() => setIsDragOverImport(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragOverImport(false);
+                    const file = e.dataTransfer.files?.[0];
+                    if (file) void processImportedFile(file);
+                  }}
+                  className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
+                    isDragOverImport
+                      ? 'border-teal-500 bg-teal-50'
+                      : 'border-slate-300 bg-slate-50'
+                  }`}
+                >
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="application/json"
+                    accept=".json,.docx,.pdf,.txt,.md,application/json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
                     className="hidden"
-                    onChange={handleJsonUpload}
+                    onChange={handleFileInputChange}
                   />
                   <Upload className="mx-auto mb-2 h-6 w-6 text-teal-600" />
-                  <div className="font-semibold text-slate-800">Import Fresume JSON Backup</div>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Restore any previously exported Fresume document locally.
+                  <div className="font-bold text-slate-800">
+                    {importingFile ? 'Parsing file locally...' : 'Drop or Upload Your Resume'}
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Supports <strong>DOCX, PDF, TXT, MD, and Fresumey JSON</strong> — 100% private in-browser extraction.
                   </p>
                   <button
                     type="button"
+                    disabled={importingFile}
                     onClick={() => fileInputRef.current?.click()}
-                    className="mt-3 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
+                    className="mt-3 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
                   >
-                    Choose JSON File
+                    Choose Resume File
                   </button>
+                  {importError && (
+                    <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-left text-[11px] text-rose-700">
+                      {importError}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -407,10 +679,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     Or Paste Plain-Text Resume
                   </div>
                   <p className="mb-2 text-[11px] text-slate-500">
-                    Paste your existing resume text (with headings like Experience, Education, Skills) and Fresume will parse it locally in your browser.
+                    Paste your existing resume text (with headings like Experience, Education, Skills) and Fresumey will parse it locally into your canvas.
                   </p>
                   <textarea
-                    rows={8}
+                    rows={7}
                     value={rawPasteText}
                     onChange={(e) => setRawPasteText(e.target.value)}
                     placeholder={`Jane Doe\nProduct Designer\njane@example.com | (555) 123-4567\n\nEXPERIENCE\nSenior Designer | Acme Corp\n- Redesigned checkout flow increasing conversion by 18%\n\nSKILLS\nFigma, Design Systems, React, CSS`}
@@ -428,61 +700,18 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
             )}
 
-            {/* 4. CONTENT OPTIMIZER */}
+            {/* 5. AI WRITING TOOLKIT (Linter + Categorized Bullets + Summary/Objective + Bio) */}
             {activeTool === 'optimizer' && (
-              <div className="space-y-3">
-                <div className="rounded-xl bg-teal-50 p-3 text-[11px] text-teal-900">
-                  <strong>Local Bullet Optimizer:</strong> Automatically flags passive voice, weak verbs, and unquantified accomplishments — 100% private, zero API credits required.
-                </div>
-
-                {bulletSuggestions.length === 0 ? (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center text-emerald-800">
-                    <CheckCircle2 className="mx-auto mb-1.5 h-6 w-6 text-emerald-600" />
-                    <div className="font-semibold">All bullets look sharp!</div>
-                    <p className="mt-0.5 text-[11px]">
-                      Strong action verbs and measurable impact detected across your entries.
-                    </p>
-                  </div>
-                ) : (
-                  bulletSuggestions.map((sug, idx) => (
-                    <div
-                      key={`${sug.entryId}-${sug.bulletIndex}-${idx}`}
-                      className="space-y-2 rounded-xl border border-slate-200 p-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-800">{sug.entryTitle}</span>
-                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                          Suggestion
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-amber-700">{sug.issue}</p>
-                      <div className="rounded-lg bg-slate-50 p-2 text-[11px] text-slate-500 line-through">
-                        {sug.original}
-                      </div>
-                      <div className="rounded-lg bg-emerald-50 p-2 text-[11px] text-emerald-900">
-                        {sug.suggested}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleApplySuggestion(
-                            sug.sectionType,
-                            sug.entryId,
-                            sug.bulletIndex,
-                            sug.suggested
-                          )
-                        }
-                        className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-teal-600 py-1.5 font-semibold text-white hover:bg-teal-700 cursor-pointer"
-                      >
-                        <Wand2 className="h-3.5 w-3.5" /> Apply Improvement
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
+              <CareerToolkitPanel
+                doc={doc}
+                bulletSuggestions={bulletSuggestions}
+                onApplyBulletSuggestion={handleApplySuggestion}
+                onChangeDoc={onChangeDoc}
+                onNotify={onNotify}
+              />
             )}
 
-            {/* 5. SAVED CONTENT */}
+            {/* 6. SAVED CONTENT */}
             {activeTool === 'saved' && (
               <div className="space-y-3">
                 <p className="text-[11px] text-slate-500">
@@ -529,16 +758,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
             )}
 
-            {/* 6. COVER LETTER BUILDER */}
+            {/* 7. COVER LETTER STUDIO + ONE-CLICK TAILORED GENERATOR */}
             {activeTool === 'cover-letter' && (
-              <div className="space-y-3">
-                <div className="rounded-xl bg-slate-50 p-3.5">
-                  <div className="font-bold text-slate-900">Matching Cover Letter Mode</div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                    Fresume automatically matches your cover letter’s header, typography, color theme, and background with your resume — completely free.
-                  </p>
-                </div>
-
+              <div className="space-y-3.5">
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -578,13 +800,141 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onSwitchToCoverLetter}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 py-2 font-semibold text-white hover:bg-slate-800 cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Create Separate Matched Cover Letter
-                </button>
+                {/* One-Click Tailored Cover Letter Generator */}
+                <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                  <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                    <Sparkles className="h-3.5 w-3.5 text-teal-600" />
+                    One-Click Tailored Cover Letter Generator
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Pulls your real quantified highlights, skills, and any Job Matcher keywords to draft a tailored letter with matching visual design.
+                  </p>
+
+                  <label className="block">
+                    <span className="text-[11px] font-semibold text-slate-700">Target Company</span>
+                    <input
+                      value={clCompany}
+                      onChange={(e) => setClCompany(e.target.value)}
+                      placeholder="Acme Technologies"
+                      className="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[11px] font-semibold text-slate-700">Target Role</span>
+                    <input
+                      value={clRole}
+                      onChange={(e) => setClRole(e.target.value)}
+                      placeholder="Senior Full-Stack Engineer"
+                      className="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[11px] font-semibold text-slate-700">Recipient Name</span>
+                    <input
+                      value={clRecipient}
+                      onChange={(e) => setClRecipient(e.target.value)}
+                      placeholder="Hiring Manager"
+                      className="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
+                    />
+                  </label>
+
+                  <div>
+                    <span className="text-[11px] font-semibold text-slate-700">Letter Tone</span>
+                    <div className="mt-1 grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          ['professional', 'Professional'],
+                          ['enthusiastic', 'Enthusiastic'],
+                          ['executive', 'Executive'],
+                          ['career-pivot', 'Career Pivot'],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setClTone(id)}
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                            clTone === id
+                              ? 'border-teal-600 bg-teal-50 text-teal-800'
+                              : 'border-slate-200 bg-white text-slate-600'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateTailoredCoverLetter(false)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-teal-600 py-2 font-semibold text-white hover:bg-teal-700 cursor-pointer"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" /> Generate &amp; Preview Here
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateTailoredCoverLetter(true)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 py-2 font-semibold text-white hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Create as Separate Matched Document
+                    </button>
+                  </div>
+                </div>
+
+                {/* Stylized Cover Letter Digital Signature */}
+                <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <span className="font-bold text-slate-800">Digital Signature Block</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(doc.coverLetter.showSignature)}
+                      onChange={(e) =>
+                        onChangeDoc((prev) => ({
+                          ...prev,
+                          updatedAt: new Date().toISOString(),
+                          coverLetter: {
+                            ...prev.coverLetter,
+                            showSignature: e.target.checked,
+                            signatureText: prev.coverLetter.signatureText || prev.header.fullName,
+                            signatureStyle: prev.coverLetter.signatureStyle || 'script',
+                          },
+                        }))
+                      }
+                      className="h-4 w-4 accent-teal-600"
+                    />
+                  </label>
+                  {doc.coverLetter.showSignature && (
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          ['script', 'Script'],
+                          ['italic-serif', 'Editorial'],
+                          ['clean', 'Minimal'],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() =>
+                            onChangeDoc((prev) => ({
+                              ...prev,
+                              coverLetter: { ...prev.coverLetter, signatureStyle: id },
+                            }))
+                          }
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                            (doc.coverLetter.signatureStyle || 'script') === id
+                              ? 'border-teal-600 bg-teal-50 text-teal-800'
+                              : 'border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>

@@ -16,10 +16,10 @@ function stripHtml(html: string): string {
 }
 
 function safeFileSlug(title: string): string {
-  return (title || 'fresume')
+  return (title || 'fresumey')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '') || 'fresume';
+    .replace(/^-|-$/g, '') || 'fresumey';
 }
 
 function triggerDownload(blob: Blob, filename: string) {
@@ -95,7 +95,8 @@ export function buildPlainTextResume(doc: ResumeDocument): string {
   for (const sec of orderedSections) {
     const entries = doc.sections[sec] || [];
     if (entries.length === 0) continue;
-    const meta = SECTION_MAP[sec];
+    const customDef = (doc.customSections || []).find((c) => c.id === sec);
+    const meta = SECTION_MAP[sec] || (customDef ? { label: customDef.label, kind: customDef.kind } : undefined);
     const heading = (doc.sectionTitles[sec] || meta?.label || sec).toUpperCase();
 
     lines.push('');
@@ -206,7 +207,8 @@ export function exportWordDocument(doc: ResumeDocument) {
     for (const sec of orderedSections) {
       const entries = doc.sections[sec] || [];
       if (entries.length === 0) continue;
-      const meta = SECTION_MAP[sec];
+      const customDef = (doc.customSections || []).find((c) => c.id === sec);
+      const meta = SECTION_MAP[sec] || (customDef ? { label: customDef.label, kind: customDef.kind } : undefined);
       const heading = doc.sectionTitles[sec] || meta?.label || sec;
 
       bodyHtml += `<h2 style="font-size: 11pt; text-transform: uppercase; letter-spacing: 0.8pt; color: #0f766e; border-bottom: 1px solid #cbd5e1; padding-bottom: 3pt; margin-top: 14pt;">${escapeHtml(heading)}</h2>`;

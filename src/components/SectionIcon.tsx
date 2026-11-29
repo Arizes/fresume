@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { SectionType } from '../types/resume';
 
-const SECTION_ICON_MAP: Record<SectionType, React.ComponentType<{ className?: string }>> = {
+const SECTION_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   experience: Briefcase,
   education: GraduationCap,
   skills: Wrench,

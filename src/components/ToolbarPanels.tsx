@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Plus, RotateCcw, X } from 'lucide-react';
 import {
   BACKGROUNDS,
   COLOR_THEMES,
@@ -7,8 +7,9 @@ import {
   PREDEFINED_LAYOUTS,
   SECTION_CATALOG,
 } from '../data/presets';
-import { createEmptyEntry } from '../data/defaultDocument';
+import { createEmptyEntry, createId } from '../data/defaultDocument';
 import {
+  CustomSectionType,
   DateFormat,
   ExperienceLevel,
   PictureStyle,
@@ -34,6 +35,8 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
   const [bodyMode, setBodyMode] = useState<'predefined' | 'custom'>('custom');
   const [fontFilter, setFontFilter] = useState<'All' | 'Sans-Serif' | 'Serif'>('All');
   const [themeSubTab, setThemeSubTab] = useState<'colors' | 'backgrounds'>('colors');
+  const [newSectionName, setNewSectionName] = useState('');
+  const [newSectionKind, setNewSectionKind] = useState<'timeline' | 'simple' | 'skills'>('timeline');
 
   if (!activePanel) return null;
 
@@ -93,12 +96,42 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
     });
   };
 
+  const handleAddCustomSection = () => {
+    const label = newSectionName.trim();
+    if (!label) return;
+    const customId = `custom-${createId()}` as CustomSectionType;
+    onChangeDoc((prev) => ({
+      ...prev,
+      updatedAt: new Date().toISOString(),
+      customSections: [
+        ...(prev.customSections || []),
+        { id: customId, label, kind: newSectionKind },
+      ],
+      sectionTitles: {
+        ...prev.sectionTitles,
+        [customId]: label,
+      },
+      layout: {
+        ...prev.layout,
+        leftSections: [...prev.layout.leftSections, customId],
+      },
+      sections: {
+        ...prev.sections,
+        [customId]: [createEmptyEntry(customId, newSectionKind)],
+      },
+    }));
+    setNewSectionName('');
+  };
+
   const activeSectionsSet = new Set([
     ...doc.layout.leftSections,
     ...doc.layout.rightSections,
   ]);
 
-  const currentTheme = COLOR_THEMES.find((t) => t.id === doc.themeId) || COLOR_THEMES[0];
+  const presetTheme = COLOR_THEMES.find((t) => t.id === doc.themeId) || COLOR_THEMES[0];
+  const currentTheme = doc.customTheme
+    ? { ...presetTheme, main: doc.customTheme.main, accent: doc.customTheme.accent }
+    : presetTheme;
 
   return (
     <div className="no-print fixed left-1/2 top-16 z-40 w-[min(94vw,660px)] -translate-x-1/2 rounded-2xl border border-slate-200 bg-white shadow-2xl">
@@ -285,7 +318,7 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
                           : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      Predefined (3)
+                      Predefined ({PREDEFINED_LAYOUTS.length})
                     </button>
                     <button
                       type="button"
@@ -296,7 +329,7 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
                           : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      Custom Sections (21)
+                      Custom Sections (21+)
                     </button>
                   </div>
                   <label className="flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
@@ -311,7 +344,7 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
                 </div>
 
                 {bodyMode === 'predefined' ? (
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {PREDEFINED_LAYOUTS.map((preset) => (
                       <button
                         key={preset.id}
@@ -385,6 +418,64 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
                         })}
                       </div>
                     </div>
+
+                    {/* Unlimited Custom Freeform Sections */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Create Custom Section (Unlimited)
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="text"
+                          value={newSectionName}
+                          onChange={(e) => setNewSectionName(e.target.value)}
+                          placeholder="e.g. Patents, Security Clearance, Speaking..."
+                          className="min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
+                        />
+                        <select
+                          value={newSectionKind}
+                          onChange={(e) =>
+                            setNewSectionKind(e.target.value as 'timeline' | 'simple' | 'skills')
+                          }
+                          className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs"
+                        >
+                          <option value="timeline">Timeline + Bullets</option>
+                          <option value="simple">Simple Cards</option>
+                          <option value="skills">Skill Tags</option>
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!newSectionName.trim()}
+                          onClick={handleAddCustomSection}
+                          className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-40 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add
+                        </button>
+                      </div>
+
+                      {(doc.customSections || []).length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {(doc.customSections || []).map((cs) => {
+                            const active = activeSectionsSet.has(cs.id);
+                            return (
+                              <button
+                                key={cs.id}
+                                type="button"
+                                onClick={() => toggleSectionInLayout(cs.id, 'left')}
+                                className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                                  active
+                                    ? 'border-teal-600 bg-teal-50 text-teal-800'
+                                    : 'border-slate-200 bg-white text-slate-600'
+                                }`}
+                              >
+                                {active && <Check className="h-3 w-3" />}
+                                {doc.sectionTitles[cs.id] || cs.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -437,7 +528,7 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
                   </div>
                 )}
                 <div className="rounded-lg bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
-                  Zero watermarks — Fresume never adds branding footers to your PDFs.
+                  Zero watermarks — Fresumey never adds branding footers to your PDFs.
                 </div>
               </div>
             )}
@@ -447,7 +538,7 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
         {/* ======================== FONTS PANEL ======================== */}
         {activePanel === 'fonts' && (
           <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <div>
                 <div className="mb-1 flex justify-between font-medium text-slate-700">
                   <span>Text Size</span>
@@ -460,6 +551,21 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
                   step={0.5}
                   value={doc.typography.fontSize}
                   onChange={(e) => updateTypo({ fontSize: Number(e.target.value) })}
+                  className="w-full accent-teal-600"
+                />
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between font-medium text-slate-700">
+                  <span>Line Height</span>
+                  <span className="text-teal-700">{(doc.typography.lineHeight ?? 1.46).toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={1.2}
+                  max={1.8}
+                  step={0.04}
+                  value={doc.typography.lineHeight ?? 1.46}
+                  onChange={(e) => updateTypo({ lineHeight: Number(e.target.value) })}
                   className="w-full accent-teal-600"
                 />
               </div>
@@ -576,6 +682,63 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
 
             {themeSubTab === 'colors' ? (
               <div className="space-y-3">
+                {/* Custom Hex Brand Color Picker */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="color"
+                        value={currentTheme.main}
+                        onChange={(e) =>
+                          onChangeDoc((prev) => ({
+                            ...prev,
+                            updatedAt: new Date().toISOString(),
+                            customTheme: {
+                              main: e.target.value,
+                              accent: prev.customTheme?.accent || currentTheme.accent,
+                            },
+                          }))
+                        }
+                        className="h-6 w-6 cursor-pointer rounded border border-slate-300 bg-transparent"
+                      />
+                      <span>Primary</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="color"
+                        value={currentTheme.accent}
+                        onChange={(e) =>
+                          onChangeDoc((prev) => ({
+                            ...prev,
+                            updatedAt: new Date().toISOString(),
+                            customTheme: {
+                              main: prev.customTheme?.main || currentTheme.main,
+                              accent: e.target.value,
+                            },
+                          }))
+                        }
+                        className="h-6 w-6 cursor-pointer rounded border border-slate-300 bg-transparent"
+                      />
+                      <span>Accent</span>
+                    </label>
+                  </div>
+                  {doc.customTheme && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeDoc((prev) => ({
+                          ...prev,
+                          updatedAt: new Date().toISOString(),
+                          customTheme: undefined,
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Reset Custom
+                    </button>
+                  )}
+                </div>
+
                 {['Classic', 'Blue', 'Green', 'Purple', 'Warm', 'Earth'].map((group) => (
                   <div key={group}>
                     <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -583,14 +746,18 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {COLOR_THEMES.filter((t) => t.group === group).map((theme) => {
-                        const active = doc.themeId === theme.id;
+                        const active = !doc.customTheme && doc.themeId === theme.id;
                         return (
                           <button
                             key={theme.id}
                             type="button"
                             title={theme.name}
                             onClick={() =>
-                              onChangeDoc((prev) => ({ ...prev, themeId: theme.id }))
+                              onChangeDoc((prev) => ({
+                                ...prev,
+                                themeId: theme.id,
+                                customTheme: undefined,
+                              }))
                             }
                             className={`relative h-8 w-8 overflow-hidden rounded-full border-2 transition-transform hover:scale-110 cursor-pointer ${
                               active

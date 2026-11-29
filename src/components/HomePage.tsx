@@ -84,7 +84,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               F
             </div>
             <div className="leading-none">
-              <div className="text-lg font-bold tracking-tight text-slate-900">Fresume</div>
+              <div className="text-lg font-bold tracking-tight text-slate-900">Fresumey</div>
               <div className="text-[11px] font-medium text-stone-500">Open-Source Resume Studio</div>
             </div>
           </a>
@@ -268,7 +268,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               Pick any of the 16 templates and start typing.
             </h2>
             <p className="mt-2 max-w-2xl text-sm text-stone-600">
-              Every preview below is rendered live from Fresume’s document engine. Click any template to jump straight into the editor with zero sign-up.
+              Every preview below is rendered live from Fresumey’s document engine. Click any template to jump straight into the editor with zero sign-up.
             </p>
           </div>
 
@@ -315,7 +315,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               No sign-up by default. Free account only for multi-resume storage.
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-stone-600">
-              Other builders let you spend an hour writing your resume, then block the PDF download behind a $24/month paywall. Fresume gives you everything immediately.
+              Other builders let you spend an hour writing your resume, then block the PDF download behind a $24/month paywall. Fresumey gives you everything immediately.
             </p>
           </div>
 
@@ -396,7 +396,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <span className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 text-[11px] font-bold text-white">
               F
             </span>
-            <span>Fresume — Open-source under MIT License</span>
+            <span>Fresumey — Open-source under MIT License</span>
           </div>
           <div className="flex items-center gap-5">
             <a

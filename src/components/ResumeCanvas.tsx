@@ -10,6 +10,7 @@ import {
   Dribbble,
   Github,
   Globe,
+  GripVertical,
   Linkedin,
   Mail,
   MapPin,
@@ -79,14 +80,38 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   const [activeSection, setActiveSection] = useState<SectionType | null>(null);
   const [openSettingsSection, setOpenSettingsSection] = useState<SectionType | null>(null);
   const [editingDateKey, setEditingDateKey] = useState<string | null>(null);
+  const [draggedSection, setDraggedSection] = useState<{ col: ColumnId; sectionType: SectionType } | null>(null);
+  const [dragOverSection, setDragOverSection] = useState<SectionType | null>(null);
   const [pageCount, setPageCount] = useState(1);
   const articleRef = useRef<HTMLElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const template = TEMPLATES.find((t) => t.id === doc.templateId) || TEMPLATES[0];
-  const theme = COLOR_THEMES.find((c) => c.id === doc.themeId) || COLOR_THEMES[0];
+  const presetTheme = COLOR_THEMES.find((c) => c.id === doc.themeId) || COLOR_THEMES[0];
+  const theme = doc.customTheme
+    ? {
+        ...presetTheme,
+        main: doc.customTheme.main,
+        accent: doc.customTheme.accent,
+        muted: `${doc.customTheme.main}16`,
+        faint: `${doc.customTheme.main}0C`,
+      }
+    : presetTheme;
   const font = FONTS.find((f) => f.id === doc.fontId) || FONTS[0];
   const background = BACKGROUNDS.find((b) => b.id === doc.backgroundId) || BACKGROUNDS[0];
+
+  const getSectionMeta = (sectionType: SectionType) => {
+    const builtIn = SECTION_MAP[sectionType];
+    if (builtIn) return builtIn;
+    const custom = (doc.customSections || []).find((c) => c.id === sectionType);
+    return {
+      type: sectionType,
+      label: custom?.label || doc.sectionTitles[sectionType] || 'Custom Section',
+      core: false,
+      kind: custom?.kind || ('timeline' as const),
+      defaultColumn: 'left' as const,
+    };
+  };
 
   const pageHeightPx = doc.layout.paperSize === 'a4' ? 1123 : 1056;
 
@@ -123,6 +148,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     ['--d-photo-size' as string]: `${doc.layout.photoSize}px`,
     ['--d-font-family' as string]: font.family,
     ['--d-left-width' as string]: `${computedLeftPct}%`,
+    lineHeight: doc.typography.lineHeight ?? 1.46,
     backgroundImage: bgImage,
     backgroundSize: background.backgroundSize || 'auto',
     backgroundColor: doc.applyColorToBackground ? `${theme.main}08` : '#ffffff',
@@ -172,6 +198,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
   const addEntry = (sectionType: SectionType) => {
     if (readOnly) return;
+    const customDef = (doc.customSections || []).find((c) => c.id === sectionType);
     onChangeDoc((prev) => {
       const list = prev.sections[sectionType] || [];
       return {
@@ -179,7 +206,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         updatedAt: new Date().toISOString(),
         sections: {
           ...prev.sections,
-          [sectionType]: [...list, createEmptyEntry(sectionType)],
+          [sectionType]: [...list, createEmptyEntry(sectionType, customDef?.kind)],
         },
       };
     });
@@ -198,6 +225,59 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         },
       };
     });
+  };
+
+  const moveEntry = (sectionType: SectionType, entryId: string, dir: -1 | 1) => {
+    if (readOnly) return;
+    onChangeDoc((prev) => {
+      const list = [...(prev.sections[sectionType] || [])];
+      const idx = list.findIndex((item) => item.id === entryId);
+      const target = idx + dir;
+      if (idx < 0 || target < 0 || target >= list.length) return prev;
+      [list[idx], list[target]] = [list[target], list[idx]];
+      return {
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        sections: {
+          ...prev.sections,
+          [sectionType]: list,
+        },
+      };
+    });
+  };
+
+  const dropSectionOnto = (targetCol: ColumnId, targetSection: SectionType) => {
+    if (readOnly || !draggedSection) return;
+    const { col: srcCol, sectionType: srcSec } = draggedSection;
+    if (srcSec === targetSection) {
+      setDraggedSection(null);
+      setDragOverSection(null);
+      return;
+    }
+    onChangeDoc((prev) => {
+      const left = prev.layout.leftSections.filter((s) => s !== srcSec);
+      const right = prev.layout.rightSections.filter((s) => s !== srcSec);
+      const destList = targetCol === 'left' ? left : right;
+      const insertIdx = destList.indexOf(targetSection);
+      if (insertIdx >= 0) {
+        destList.splice(insertIdx, 0, srcSec);
+      } else {
+        destList.push(srcSec);
+      }
+      return {
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        layout: {
+          ...prev.layout,
+          leftSections: left,
+          rightSections: right,
+        },
+      };
+    });
+    if (srcCol !== targetCol || srcSec !== targetSection) {
+      setDraggedSection(null);
+      setDragOverSection(null);
+    }
   };
 
   const moveSection = (col: ColumnId, sectionType: SectionType, dir: -1 | 1) => {
@@ -423,7 +503,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   // ALL 11 AUTHENTIC SECTION HEADING STYLES (with real icons & decorators)
   // =========================================================================
   const renderSectionHeading = (sectionType: SectionType, onDark = false) => {
-    const title = doc.sectionTitles[sectionType] || SECTION_MAP[sectionType]?.label || sectionType;
+    const title = doc.sectionTitles[sectionType] || getSectionMeta(sectionType).label;
     const updateTitle = (val: string) =>
       onChangeDoc((prev) => ({
         ...prev,
@@ -774,7 +854,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   // SECTION CONTENT RENDERER (Skills, Languages, Tags, Timeline, Simple)
   // =========================================================================
   const renderSectionContent = (sectionType: SectionType, onDark = false) => {
-    const meta = SECTION_MAP[sectionType];
+    const meta = getSectionMeta(sectionType);
     const entries = doc.sections[sectionType] || [];
     const customSettings = doc.sectionSettings[sectionType];
     const ratingStyle: RatingStyle = customSettings?.ratingStyle || 'pills';
@@ -1129,7 +1209,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       return (
         <div className="space-y-3">
           {entries.map((entry) => (
-            <div key={entry.id} className="fresume-entry group/item relative">
+            <div key={entry.id} className="fresumey-entry group/item relative">
               <div className="flex items-start justify-between gap-2">
                 <EditableField
                   tag="div"
@@ -1203,12 +1283,12 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           />
         )}
 
-        {entries.map((entry) => {
+        {entries.map((entry, entryIdx) => {
           const dateKey = `${sectionType}-${entry.id}`;
           const formattedDates = formatDateRange(entry.startDate, entry.endDate, doc.preferences);
 
           return (
-            <div key={entry.id} className="fresume-entry group/entry relative">
+            <div key={entry.id} className="fresumey-entry group/entry relative">
               {showTimelineRail && (
                 <span
                   className="absolute -left-[16px] top-[5px] h-[9px] w-[9px] rounded-full"
@@ -1227,6 +1307,28 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
               {!readOnly && (
                 <div className="no-print absolute -right-1 -top-1 hidden items-center gap-0.5 rounded-md border border-slate-200 bg-white/95 p-0.5 shadow-sm group-hover/entry:flex">
+                  {entries.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        title="Move entry up"
+                        disabled={entryIdx === 0}
+                        onClick={() => moveEntry(sectionType, entry.id, -1)}
+                        className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Move entry down"
+                        disabled={entryIdx === entries.length - 1}
+                        onClick={() => moveEntry(sectionType, entry.id, 1)}
+                        className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                    </>
+                  )}
                   {onSaveSnippet && (
                     <button
                       type="button"
@@ -1481,7 +1583,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     total: number,
     onDark = false
   ) => {
-    const meta = SECTION_MAP[sectionType];
+    const meta = getSectionMeta(sectionType);
     const isActive = !readOnly && activeSection === sectionType;
     const hasStyleSettings =
       meta?.kind === 'skills' || meta?.kind === 'languages' || meta?.kind === 'tags';
@@ -1490,16 +1592,31 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       showIcons: true,
     };
 
+    const isDragTarget = !readOnly && dragOverSection === sectionType && draggedSection?.sectionType !== sectionType;
+
     return (
       <section
         key={sectionType}
+        onDragOver={(e) => {
+          if (readOnly || !draggedSection) return;
+          e.preventDefault();
+          if (dragOverSection !== sectionType) setDragOverSection(sectionType);
+        }}
+        onDragLeave={() => {
+          if (dragOverSection === sectionType) setDragOverSection(null);
+        }}
+        onDrop={(e) => {
+          if (readOnly || !draggedSection) return;
+          e.preventDefault();
+          dropSectionOnto(col, sectionType);
+        }}
         onMouseEnter={() => !readOnly && setActiveSection(sectionType)}
         onMouseLeave={() => {
           if (!readOnly && openSettingsSection !== sectionType) setActiveSection(null);
         }}
-        className={`fresume-section-block group/section relative rounded-lg ${
+        className={`fresumey-section-block group/section relative rounded-lg transition-all ${
           onDark ? 'dark-surface' : ''
-        }`}
+        } ${isDragTarget ? 'ring-2 ring-teal-500 ring-offset-2' : ''}`}
       >
         {!readOnly && (
           <div
@@ -1507,6 +1624,22 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
               isActive ? 'opacity-100' : 'pointer-events-none opacity-0'
             }`}
           >
+            <span
+              draggable
+              title="Drag section to reorder or move across columns"
+              onDragStart={(e) => {
+                setDraggedSection({ col, sectionType });
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', sectionType);
+              }}
+              onDragEnd={() => {
+                setDraggedSection(null);
+                setDragOverSection(null);
+              }}
+              className="flex items-center rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-teal-700 cursor-grab active:cursor-grabbing"
+            >
+              <GripVertical className="h-3.5 w-3.5" />
+            </span>
             <button
               type="button"
               title="Add Entry"
@@ -1809,7 +1942,32 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             readOnly={readOnly}
             className="text-slate-700"
           />
-          <div className="mt-3 text-[1.15em] font-bold" style={{ color: 'var(--d-color-main)' }}>
+          {cl.showSignature && (
+            <div
+              className="mt-3 select-none"
+              style={{
+                color: 'var(--d-color-main)',
+                fontFamily:
+                  cl.signatureStyle === 'italic-serif'
+                    ? "'Cormorant Garamond', Georgia, serif"
+                    : cl.signatureStyle === 'clean'
+                    ? 'inherit'
+                    : "'Brush Script MT', 'Segoe Script', 'Snell Roundhand', cursive",
+                fontStyle: cl.signatureStyle === 'clean' ? 'normal' : 'italic',
+                fontSize: cl.signatureStyle === 'clean' ? '1.25em' : '2.1em',
+                lineHeight: 1.15,
+              }}
+            >
+              <EditableField
+                value={cl.signatureText || doc.header.fullName}
+                onChange={(v) => updateCL({ signatureText: v })}
+                richText={false}
+                readOnly={readOnly}
+                placeholder="Your Signature"
+              />
+            </div>
+          )}
+          <div className="mt-2 text-[1.1em] font-bold" style={{ color: 'var(--d-color-main)' }}>
             {doc.header.fullName}
           </div>
         </div>
@@ -2387,6 +2545,212 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       );
     }
 
+    // 17. FOUNDATION (2026 Pro): Architectural top accent bar + left editorial title + vertical contact rail
+    if (hs === 'foundation-editorial') {
+      return (
+        <header className="border-b border-slate-200">
+          <div className="h-2 w-full" style={{ backgroundColor: 'var(--d-color-main)' }} />
+          <div
+            className="grid grid-cols-12 items-start gap-5"
+            style={{
+              padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) 20px',
+            }}
+          >
+            <div className="col-span-8 flex items-start gap-4">
+              {renderPhoto({ borderColor: 'var(--d-color-main)' })}
+              <div className="min-w-0 flex-1">{renderNameTitleSummary({})}</div>
+            </div>
+            <div
+              className="col-span-4 border-l-2 pl-4"
+              style={{ borderColor: 'var(--d-color-accent)' }}
+            >
+              {renderContactList({ layout: 'column', align: 'left' })}
+            </div>
+          </div>
+        </header>
+      );
+    }
+
+    // 18. HERITAGE (2026 Pro): Double-bordered editorial crest frame with centered serif authority
+    if (hs === 'heritage-framed') {
+      return (
+        <header
+          style={{
+            padding: 'calc(var(--d-page-margin) * 0.7) var(--d-page-margin) 18px',
+          }}
+        >
+          <div
+            className="border-y-2 py-4"
+            style={{ borderColor: 'var(--d-color-main)' }}
+          >
+            <div className="border-y border-slate-300/80 py-3.5 text-center">
+              {renderNameTitleSummary({ centered: true, hideSummary: true })}
+              <div className="mt-3 flex justify-center">
+                {renderContactList({ layout: 'row', align: 'center' })}
+              </div>
+            </div>
+          </div>
+          {doc.layout.showSummary && doc.type === 'resume' && (
+            <div className="mt-3.5 text-center">
+              <EditableField
+                tag="p"
+                value={doc.header.summary}
+                onChange={(v) => updateHeader('summary', v)}
+                onFocusElement={onFocusRichElement}
+                readOnly={readOnly}
+                placeholder="Write a crisp professional summary..."
+                className="mx-auto max-w-[92%] text-[0.92em] leading-relaxed text-slate-700"
+              />
+            </div>
+          )}
+        </header>
+      );
+    }
+
+    // 19. EXPANSE (2026 Pro): Wide panoramic tinted header canvas with sleek contact ribbon
+    if (hs === 'expanse-panoramic') {
+      return (
+        <header
+          className="border-b border-slate-200"
+          style={{ backgroundColor: 'var(--d-color-main-faint)' }}
+        >
+          <div
+            className="flex items-center gap-5"
+            style={{
+              padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin) 16px',
+            }}
+          >
+            <div className="min-w-0 flex-1">{renderNameTitleSummary({})}</div>
+            {renderPhoto({ borderColor: 'var(--d-color-accent)' })}
+          </div>
+          <div
+            className="border-t border-slate-200/80 bg-white/75 py-2"
+            style={{ paddingLeft: 'var(--d-page-margin)', paddingRight: 'var(--d-page-margin)' }}
+          >
+            {renderContactList({ layout: 'row', iconBox: 'outline-circle' })}
+          </div>
+        </header>
+      );
+    }
+
+    // 20. IMPACT (2026 Pro): High-contrast vertical accent stripe + bold dark contact bar
+    if (hs === 'impact-stripe') {
+      return (
+        <header>
+          <div
+            className="flex items-center gap-5 border-l-[10px]"
+            style={{
+              borderColor: 'var(--d-color-accent)',
+              padding: 'calc(var(--d-page-margin) * 0.68) var(--d-page-margin) 18px calc(var(--d-page-margin) - 10px)',
+            }}
+          >
+            {renderPhoto({ borderColor: 'var(--d-color-accent)' })}
+            <div className="min-w-0 flex-1">{renderNameTitleSummary({})}</div>
+          </div>
+          <div
+            className="dark-surface py-2.5"
+            style={{
+              backgroundColor: 'var(--d-color-main)',
+              paddingLeft: 'var(--d-page-margin)',
+              paddingRight: 'var(--d-page-margin)',
+            }}
+          >
+            {renderContactList({ layout: 'row', onDark: true })}
+          </div>
+        </header>
+      );
+    }
+
+    // 21. PRECISION (2026 Pro): Swiss technical grid with fine 1px structural dividers
+    if (hs === 'precision-swiss') {
+      return (
+        <header
+          style={{
+            padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) 16px',
+          }}
+        >
+          <div className="border border-slate-300">
+            <div className="grid grid-cols-12 border-b border-slate-300">
+              <div className="col-span-8 border-r border-slate-300 p-4">
+                {renderNameTitleSummary({ hideSummary: true })}
+              </div>
+              <div
+                className="col-span-4 flex items-center p-3.5"
+                style={{ backgroundColor: 'var(--d-color-main-faint)' }}
+              >
+                {renderContactList({ layout: 'column', iconBox: 'outline-square' })}
+              </div>
+            </div>
+            {doc.layout.showSummary && doc.type === 'resume' && (
+              <div className="px-4 py-2.5">
+                <EditableField
+                  tag="p"
+                  value={doc.header.summary}
+                  onChange={(v) => updateHeader('summary', v)}
+                  onFocusElement={onFocusRichElement}
+                  readOnly={readOnly}
+                  placeholder="Write a crisp technical summary..."
+                  className="text-[0.91em] leading-relaxed text-slate-700"
+                />
+              </div>
+            )}
+          </div>
+        </header>
+      );
+    }
+
+    // 22. ENDURANCE (2026): Sturdy dark top header bar + clean white contact band
+    if (hs === 'endurance-topbar') {
+      return (
+        <header className="border-b-2" style={{ borderColor: 'var(--d-color-main)' }}>
+          <div
+            className="dark-surface flex items-center gap-5"
+            style={{
+              backgroundColor: 'var(--d-color-main)',
+              padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) 18px',
+            }}
+          >
+            {renderPhoto({ borderColor: '#ffffff' })}
+            <div className="min-w-0 flex-1">{renderNameTitleSummary({ onDark: true })}</div>
+          </div>
+          <div
+            className="bg-slate-50 py-2.5"
+            style={{ paddingLeft: 'var(--d-page-margin)', paddingRight: 'var(--d-page-margin)' }}
+          >
+            {renderContactList({ layout: 'row', iconBox: 'solid-dark' })}
+          </div>
+        </header>
+      );
+    }
+
+    // 23. PULSE (2026): Vibrant dual-accent ribbon header with rounded photo badge
+    if (hs === 'pulse-ribbon') {
+      return (
+        <header className="border-b border-slate-200">
+          <div
+            className="h-2.5 w-full"
+            style={{
+              background: 'linear-gradient(90deg, var(--d-color-main) 0%, var(--d-color-accent) 100%)',
+            }}
+          />
+          <div
+            className="flex items-start gap-5"
+            style={{
+              padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) 18px',
+            }}
+          >
+            {renderPhoto({ borderColor: 'var(--d-color-accent)' })}
+            <div className="min-w-0 flex-1">
+              {renderNameTitleSummary({})}
+              <div className="mt-3 pt-2.5 border-t border-slate-200">
+                {renderContactList({ layout: 'row', iconBox: 'outline-circle' })}
+              </div>
+            </div>
+          </div>
+        </header>
+      );
+    }
+
     // Fallback banner for Cover Letter when an integrated template is selected
     return (
       <header
@@ -2410,7 +2774,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   return (
     <article
       ref={articleRef}
-      className={`fresume-doc paper-${doc.layout.paperSize} ${
+      className={`fresumey-doc paper-${doc.layout.paperSize} ${
         readOnly ? 'is-preview' : 'mx-auto rounded-sm shadow-2xl ring-1 ring-slate-900/5'
       } flex flex-col`}
       style={canvasStyle}
