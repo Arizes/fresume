@@ -60,50 +60,51 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     return (
       <button
         type="button"
+        title={label}
         onClick={() => onTogglePanel(active ? null : panel)}
-        className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+        className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors md:px-3 cursor-pointer ${
           active
             ? 'bg-teal-600 text-white shadow-sm'
             : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
         }`}
       >
         {icon}
-        <span className="hidden sm:inline">{label}</span>
+        <span className="hidden md:inline">{label}</span>
       </button>
     );
   };
 
   return (
     <header className="no-print sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2 px-3 md:gap-3 md:px-4">
         {/* Left: Brand & My Documents */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 md:gap-3">
+          <div className="flex shrink-0 items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-teal-500 to-slate-800 font-bold text-white shadow-sm">
               F
             </div>
-            <div className="leading-none">
+            <div className="hidden leading-none sm:block">
               <div className="flex items-center gap-1.5">
                 <span className="text-base font-bold tracking-tight text-slate-900">Fresume</span>
-                <span className="hidden rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200 md:inline">
+                <span className="hidden rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200 xl:inline">
                   All Pro Free
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400">Open-Source Builder</div>
+              <div className="hidden text-[10px] text-slate-400 lg:block">Open-Source Builder</div>
             </div>
           </div>
 
-          <div className="h-5 w-px bg-slate-200" />
+          <div className="hidden h-5 w-px bg-slate-200 sm:block" />
 
           {/* Unlimited Documents Switcher */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setDocsOpen((v) => !v)}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 md:px-2.5 cursor-pointer"
             >
-              <FolderOpen className="h-3.5 w-3.5 text-teal-600" />
-              <span className="max-w-[130px] truncate">{doc.title}</span>
+              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-teal-600" />
+              <span className="max-w-[84px] truncate md:max-w-[130px]">{doc.title}</span>
               <span className="rounded bg-slate-200/80 px-1 text-[10px] text-slate-600">
                 {documents.length}
               </span>

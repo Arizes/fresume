@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Columns2, RotateCcw } from 'lucide-react';
+import { Columns2, Contact, Minus, Plus, RotateCcw } from 'lucide-react';
 import { createDefaultDocument, createId } from './data/defaultDocument';
 import { DocumentType, ResumeDocument, SavedSnippet, SectionEntry, SectionType } from './types/resume';
 import { TopToolbar, ActiveTopPanel } from './components/TopToolbar';
@@ -7,6 +7,7 @@ import { ToolbarPanels } from './components/ToolbarPanels';
 import { LeftSidebar, SidebarTool } from './components/LeftSidebar';
 import { ResumeCanvas } from './components/ResumeCanvas';
 import { FloatingRichToolbar } from './components/FloatingRichToolbar';
+import { ContactsModal } from './components/ContactsModal';
 
 const STORAGE_DOCS_KEY = 'fresume_documents_v1';
 const STORAGE_ACTIVE_KEY = 'fresume_active_doc_v1';
@@ -53,11 +54,27 @@ export default function App() {
   const [activeTopPanel, setActiveTopPanel] = useState<ActiveTopPanel>(null);
   const [activeSidebarTool, setActiveSidebarTool] = useState<SidebarTool>(null);
   const [focusedRichEl, setFocusedRichEl] = useState<HTMLElement | null>(null);
+  const [contactsModalOpen, setContactsModalOpen] = useState(false);
+  const [zoomMode, setZoomMode] = useState<'auto' | number>('auto');
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
   const [toast, setToast] = useState<string | null>(null);
 
   const activeDoc = documents.find((d) => d.id === activeDocId) || documents[0];
 
-  // Persist to localStorage automatically
+  // Track viewport width for automatic responsive --scale-factor (no horizontal overflow)
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const docWidthPx = activeDoc.layout.paperSize === 'a4' ? 794 : 816;
+  const availableWidth = Math.max(320, viewportWidth - 130);
+  const autoScale = Math.min(1, Number((availableWidth / docWidthPx).toFixed(3)));
+  const effectiveScale = zoomMode === 'auto' ? autoScale : zoomMode;
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_DOCS_KEY, JSON.stringify(documents));
@@ -122,7 +139,6 @@ export default function App() {
     });
   }, [activeDocId]);
 
-  // Global keyboard shortcuts (Ctrl/Cmd+Z, Ctrl/Cmd+Y)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const isEditable =
@@ -146,9 +162,10 @@ export default function App() {
   const handleCreateDoc = (type: DocumentType) => {
     const base = createDefaultDocument(
       type,
-      type === 'cover-letter' ? `${activeDoc.title} — Cover Letter` : `Untitled Resume ${documents.length + 1}`
+      type === 'cover-letter'
+        ? `${activeDoc.title} — Cover Letter`
+        : `Untitled Resume ${documents.length + 1}`
     );
-    // Sync styling & header from active doc when creating a cover letter
     if (type === 'cover-letter') {
       base.templateId = activeDoc.templateId;
       base.themeId = activeDoc.themeId;
@@ -222,7 +239,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900">
+    <div className="min-h-screen overflow-x-hidden bg-slate-100 text-slate-900">
       <TopToolbar
         doc={activeDoc}
         documents={documents}
@@ -277,10 +294,26 @@ export default function App() {
         onDismiss={() => setFocusedRichEl(null)}
       />
 
+      <ContactsModal
+        open={contactsModalOpen}
+        onClose={() => setContactsModalOpen(false)}
+        header={activeDoc.header}
+        onUpdateHeader={(field, val) =>
+          updateActiveDoc((prev) => ({
+            ...prev,
+            updatedAt: new Date().toISOString(),
+            header: { ...prev.header, [field]: val },
+          }))
+        }
+      />
+
       {/* Workspace Canvas Area */}
-      <main className="print-canvas-wrapper pb-20 pl-20 pr-4 pt-6 sm:pl-24">
-        {/* Document Header Controls: Editable Title + Column-Balance Ruler Slider */}
-        <div className="no-print mx-auto mb-4 flex max-w-[816px] flex-wrap items-center justify-between gap-3">
+      <main className="print-canvas-wrapper pb-20 pl-20 pr-4 pt-5 sm:pl-24">
+        {/* Document Header Controls: Editable Title, Contacts/Socials, 23-step Column Ruler, Zoom */}
+        <div
+          className="no-print mx-auto mb-4 flex flex-wrap items-center justify-between gap-2.5"
+          style={{ maxWidth: `${Math.round(docWidthPx * effectiveScale)}px` }}
+        >
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -293,68 +326,131 @@ export default function App() {
                 }))
               }
               aria-label="Document title"
-              className="rounded-lg border border-transparent bg-transparent px-2 py-1 text-base font-bold text-slate-800 hover:border-slate-300 hover:bg-white focus:border-teal-500 focus:bg-white focus:outline-none"
+              className="w-48 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-bold text-slate-800 hover:border-slate-300 hover:bg-white focus:border-teal-500 focus:bg-white focus:outline-none sm:w-56"
             />
-            <span className="rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-              {activeDoc.type === 'cover-letter' ? 'Cover Letter' : 'Resume'}
-            </span>
+            <button
+              type="button"
+              onClick={() => setContactsModalOpen(true)}
+              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs hover:border-teal-400 hover:text-teal-700 cursor-pointer"
+              title="Edit Email, Phone, LinkedIn, GitHub, X/Twitter, StackOverflow, Dribbble & Medium"
+            >
+              <Contact className="h-3.5 w-3.5 text-teal-600" />
+              <span>Contacts</span>
+            </button>
           </div>
 
-          {/* Live Column-Balance Ruler Slider (just like Editor v2) */}
-          {activeDoc.type === 'resume' && !activeDoc.layout.singleColumn && (
-            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-xs">
-              <Columns2 className="h-3.5 w-3.5 text-teal-600" />
-              <span className="text-[11px] font-medium text-slate-500">Column Split</span>
-              <input
-                type="range"
-                min={-15}
-                max={15}
-                step={1}
-                value={activeDoc.layout.columnBalance}
-                onChange={(e) =>
-                  updateActiveDoc((prev) => ({
-                    ...prev,
-                    layout: { ...prev.layout, columnBalance: Number(e.target.value) },
-                  }))
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 23-Step Discrete Column-Balance Ruler (-11 to +11) */}
+            {activeDoc.type === 'resume' && !activeDoc.layout.singleColumn && (
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1 shadow-2xs">
+                <Columns2 className="h-3.5 w-3.5 text-teal-600" />
+                <div className="flex flex-col">
+                  <input
+                    type="range"
+                    min={-11}
+                    max={11}
+                    step={1}
+                    value={activeDoc.layout.columnBalance}
+                    onChange={(e) =>
+                      updateActiveDoc((prev) => ({
+                        ...prev,
+                        layout: { ...prev.layout, columnBalance: Number(e.target.value) },
+                      }))
+                    }
+                    className="h-3 w-28 accent-teal-600"
+                    title="23-step column balance ruler (-11 to +11)"
+                  />
+                  <div className="flex justify-between px-0.5 text-[8px] font-mono text-slate-400">
+                    <span>-11</span>
+                    <span className="font-bold text-teal-600">0</span>
+                    <span>+11</span>
+                  </div>
+                </div>
+                <span className="w-6 text-right font-mono text-[11px] font-semibold text-slate-700">
+                  {activeDoc.layout.columnBalance > 0
+                    ? `+${activeDoc.layout.columnBalance}`
+                    : activeDoc.layout.columnBalance}
+                </span>
+                {activeDoc.layout.columnBalance !== 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateActiveDoc((prev) => ({
+                        ...prev,
+                        layout: { ...prev.layout, columnBalance: 0 },
+                      }))
+                    }
+                    title="Reset column balance to 0"
+                    className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Zoom / Auto-Scale Control */}
+            <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1 text-[11px] shadow-2xs">
+              <button
+                type="button"
+                onClick={() =>
+                  setZoomMode(Math.max(0.6, Number((effectiveScale - 0.1).toFixed(2))))
                 }
-                className="w-28 accent-teal-600"
-                title="Adjust left/right column balance"
-              />
-              <span className="w-7 text-right font-mono text-[11px] font-semibold text-slate-700">
-                {activeDoc.layout.columnBalance > 0
-                  ? `+${activeDoc.layout.columnBalance}`
-                  : activeDoc.layout.columnBalance}
-              </span>
-              {activeDoc.layout.columnBalance !== 0 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateActiveDoc((prev) => ({
-                      ...prev,
-                      layout: { ...prev.layout, columnBalance: 0 },
-                    }))
-                  }
-                  title="Reset balance"
-                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </button>
-              )}
+                className="rounded p-0.5 text-slate-500 hover:bg-slate-100 cursor-pointer"
+                title="Zoom out"
+              >
+                <Minus className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomMode('auto')}
+                className="min-w-[42px] rounded px-1 text-center font-mono font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                title="Click to reset to Auto-Fit"
+              >
+                {Math.round(effectiveScale * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setZoomMode(Math.min(1.2, Number((effectiveScale + 0.1).toFixed(2))))
+                }
+                className="rounded p-0.5 text-slate-500 hover:bg-slate-100 cursor-pointer"
+                title="Zoom in"
+              >
+                <Plus className="h-3 w-3" />
+              </button>
             </div>
-          )}
+          </div>
         </div>
 
-        {/* Pure-DOM WYSIWYG Document */}
-        <ResumeCanvas
-          doc={activeDoc}
-          onChangeDoc={updateActiveDoc}
-          onFocusRichElement={(el) => setFocusedRichEl(el)}
-          onSaveSnippet={handleSaveSnippet}
-        />
+        {/* Pure-DOM WYSIWYG Document with Responsive Scale Factor */}
+        <div
+          className="print-scale-reset mx-auto"
+          style={{
+            width: `${Math.round(docWidthPx * effectiveScale)}px`,
+          }}
+        >
+          <div
+            className="print-scale-reset"
+            style={{
+              width: `${docWidthPx}px`,
+              transform: effectiveScale === 1 ? undefined : `scale(${effectiveScale})`,
+              transformOrigin: 'top left',
+            }}
+          >
+            <ResumeCanvas
+              doc={activeDoc}
+              onChangeDoc={updateActiveDoc}
+              onFocusRichElement={(el) => setFocusedRichEl(el)}
+              onSaveSnippet={handleSaveSnippet}
+              onOpenContactsModal={() => setContactsModalOpen(true)}
+            />
+          </div>
+        </div>
 
         {/* Local-first status note */}
         <div className="no-print mx-auto mt-6 max-w-[816px] text-center text-xs text-slate-400">
-          Auto-saved locally in your browser · Zero watermarks · Unlimited pages & documents · Open-source MIT License
+          Auto-saved locally in your browser · Zero watermarks · Unlimited pages &amp; documents · Open-source MIT License
         </div>
       </main>
 

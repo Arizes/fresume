@@ -12,15 +12,16 @@
 .fresume-doc {
   --d-color-main: #2b3a4a;
   --d-color-accent: #14b8a6;
-  --d-color-main-muted: rgba(43, 58, 74, 0.08);
+  --d-color-main-muted: rgba(43, 58, 74, 0.09);
+  --d-color-main-faint: rgba(43, 58, 74, 0.045);
   --d-color-text-on-main: #ffffff;
   --d-page-margin: 40px;
-  --d-content-spacing: 16px;
+  --d-content-spacing: 15px;
   --d-font-size-base: 13.5px;
   --d-word-spacing: 0px;
   --d-letter-spacing: 0px;
-  --d-photo-size: 88px;
-  --d-left-width: 62%;
+  --d-photo-size: 86px;
+  --d-left-width: 50%;
 
   font-family: var(--d-font-family, 'Ubuntu', sans-serif);
   font-size: var(--d-font-size-base);
@@ -28,9 +29,10 @@
   letter-spacing: var(--d-letter-spacing);
   color: #1e293b;
   background-color: #ffffff;
-  line-height: 1.48;
+  line-height: 1.46;
   position: relative;
   box-sizing: border-box;
+  overflow: hidden;
   transition: box-shadow 0.2s ease;
 }
 
@@ -44,19 +46,24 @@
   min-height: 1056px;
 }
 
+.fresume-doc.is-preview {
+  pointer-events: none;
+  user-select: none;
+}
+
 .fresume-doc [contenteditable="true"] {
   outline: none;
   border-radius: 3px;
   transition: background-color 0.12s ease, box-shadow 0.12s ease;
 }
 
-.fresume-doc [contenteditable="true"]:hover {
-  background-color: rgba(20, 184, 166, 0.06);
+.fresume-doc:not(.is-preview) [contenteditable="true"]:hover {
+  background-color: rgba(20, 184, 166, 0.07);
 }
 
-.fresume-doc [contenteditable="true"]:focus {
-  background-color: rgba(20, 184, 166, 0.1);
-  box-shadow: 0 0 0 1.5px rgba(20, 184, 166, 0.45);
+.fresume-doc:not(.is-preview) [contenteditable="true"]:focus {
+  background-color: rgba(20, 184, 166, 0.11);
+  box-shadow: 0 0 0 1.5px rgba(20, 184, 166, 0.48);
 }
 
 .fresume-doc [contenteditable="true"]:empty::before {
@@ -65,7 +72,7 @@
   font-style: italic;
 }
 
-/* Picture Clip Styles (all 5 Pro styles unlocked) */
+/* Picture Clip Styles (All 5 Pro styles unlocked) */
 .photo-circle {
   border-radius: 9999px;
 }
@@ -80,6 +87,24 @@
 }
 .photo-hexagon {
   clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
+}
+
+/* Template-specific geometric decorators */
+.chevron-banner-clip {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 34px), 50% 100%, 0 calc(100% - 34px));
+}
+
+.v-notch-banner-clip {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), 50% 100%, 0 calc(100% - 10px));
+}
+
+.combined-left-clip {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
+}
+
+/* Dark-surface inline text contrast */
+.dark-surface [contenteditable="true"]:empty::before {
+  color: rgba(255, 255, 255, 0.55);
 }
 
 /* Custom subtle scrollbars for panels */
@@ -125,6 +150,12 @@
     background: #ffffff !important;
     display: block !important;
     overflow: visible !important;
+  }
+
+  .print-scale-reset {
+    transform: none !important;
+    width: 100% !important;
+    height: auto !important;
   }
 
   .fresume-doc {

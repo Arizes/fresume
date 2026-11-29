@@ -14,11 +14,12 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { COLOR_THEMES, SECTION_MAP, TEMPLATES } from '../data/presets';
+import { SECTION_MAP, TEMPLATES } from '../data/presets';
 import { createId } from '../data/defaultDocument';
-import { ResumeDocument, SavedSnippet, SectionType } from '../types/resume';
+import { ResumeDocument, SavedSnippet, SectionType, TemplateDefinition } from '../types/resume';
 import { analyzeResumeAts, generateBulletSuggestions } from '../utils/atsAnalyzer';
 import { parseRawResumeText } from '../utils/textImporter';
+import { TemplatePreviewCard } from './TemplatePreviewCard';
 
 export type SidebarTool =
   | 'ats'
@@ -54,6 +55,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 }) => {
   const [rawPasteText, setRawPasteText] = useState('');
   const [templateCat, setTemplateCat] = useState<string>('All');
+  const [keepCurrentStyle, setKeepCurrentStyle] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const atsReport = useMemo(() => analyzeResumeAts(doc), [doc]);
@@ -73,7 +75,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       icon: <ShieldCheck className="h-4 w-4" />,
       badge: `${atsReport.score}`,
     },
-    { id: 'templates', label: 'Templates', shortLabel: 'Templates', icon: <LayoutGrid className="h-4 w-4" /> },
+    { id: 'templates', label: 'Templates (16)', shortLabel: 'Templates', icon: <LayoutGrid className="h-4 w-4" /> },
     { id: 'import', label: 'Import Content', shortLabel: 'Import', icon: <FileUp className="h-4 w-4" /> },
     {
       id: 'optimizer',
@@ -92,20 +94,49 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     { id: 'cover-letter', label: 'Cover Letter', shortLabel: 'Letter', icon: <Mail className="h-4 w-4" /> },
   ];
 
-  const handleApplyTemplate = (templateId: ResumeDocument['templateId']) => {
-    const tpl = TEMPLATES.find((t) => t.id === templateId);
-    if (!tpl) return;
-    onChangeDoc((prev) => ({
-      ...prev,
-      updatedAt: new Date().toISOString(),
-      templateId: tpl.id,
-      themeId: tpl.defaultThemeId,
-      fontId: tpl.defaultFontId,
-      layout: {
-        ...prev.layout,
-        singleColumn: tpl.defaultSingleColumn,
-      },
-    }));
+  const handleApplyTemplate = (tpl: TemplateDefinition) => {
+    onChangeDoc((prev) => {
+      // Preserve any custom/specialized sections the user added when switching layouts
+      const existingAll = [...prev.layout.leftSections, ...prev.layout.rightSections];
+      let nextLeft = prev.layout.leftSections;
+      let nextRight = prev.layout.rightSections;
+
+      if (tpl.defaultLeftSections && tpl.defaultRightSections) {
+        const defaultSet = new Set([...tpl.defaultLeftSections, ...tpl.defaultRightSections]);
+        const extras = existingAll.filter((s) => !defaultSet.has(s));
+        nextLeft = tpl.defaultLeftSections;
+        nextRight = [...tpl.defaultRightSections, ...extras];
+      } else if (
+        prev.templateId === 'skill-based' ||
+        prev.templateId === 'functional' ||
+        prev.templateId === 'college'
+      ) {
+        // Restore standard left-main / right-sidebar balance when leaving specialized sidebar templates
+        const defaultLeft: SectionType[] = ['experience', 'projects', 'education'];
+        const defaultRight: SectionType[] = ['skills', 'achievements', 'languages', 'interests'];
+        const defaultSet = new Set([...defaultLeft, ...defaultRight]);
+        const extras = existingAll.filter((s) => !defaultSet.has(s));
+        nextLeft = defaultLeft;
+        nextRight = [...defaultRight, ...extras];
+      }
+
+      return {
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        templateId: tpl.id,
+        themeId: keepCurrentStyle ? prev.themeId : tpl.defaultThemeId,
+        fontId: keepCurrentStyle ? prev.fontId : tpl.defaultFontId,
+        layout: {
+          ...prev.layout,
+          singleColumn: tpl.defaultSingleColumn,
+          columnBalance: 0,
+          showPhoto: tpl.defaultShowPhoto,
+          pictureStyle: tpl.defaultPictureStyle,
+          leftSections: nextLeft,
+          rightSections: nextRight,
+        },
+      };
+    });
     onNotify(`Applied "${tpl.name}" template`);
   };
 
@@ -169,9 +200,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       const sec = snippet.sectionType;
       const inLayout =
         prev.layout.leftSections.includes(sec) || prev.layout.rightSections.includes(sec);
-      const colKey = SECTION_MAP[sec]?.defaultColumn === 'right' && !prev.layout.singleColumn
-        ? 'rightSections'
-        : 'leftSections';
+      const colKey =
+        SECTION_MAP[sec]?.defaultColumn === 'right' && !prev.layout.singleColumn
+          ? 'rightSections'
+          : 'leftSections';
 
       return {
         ...prev,
@@ -181,12 +213,18 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           : { ...prev.layout, [colKey]: [...prev.layout[colKey], sec] },
         sections: {
           ...prev.sections,
-          [sec]: [...(prev.sections[sec] || []), { ...structuredClone(snippet.entry), id: createId() }],
+          [sec]: [
+            ...(prev.sections[sec] || []),
+            { ...structuredClone(snippet.entry), id: createId() },
+          ],
         },
       };
     });
     onNotify(`Inserted saved "${snippet.entry.title}" entry`);
   };
+
+  const drawerWidthClass =
+    activeTool === 'templates' ? 'w-[min(90vw,492px)]' : 'w-[min(88vw,390px)]';
 
   return (
     <>
@@ -211,9 +249,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               {tool.badge && (
                 <span
                   className={`absolute right-1 top-1 rounded-full px-1 text-[9px] font-bold leading-tight ${
-                    isActive
-                      ? 'bg-white/25 text-white'
-                      : 'bg-teal-100 text-teal-800'
+                    isActive ? 'bg-white/25 text-white' : 'bg-teal-100 text-teal-800'
                   }`}
                 >
                   {tool.badge}
@@ -226,7 +262,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {/* Slide-out Drawer */}
       {activeTool && (
-        <div className="no-print fixed left-24 top-20 z-30 flex max-h-[calc(100vh-6rem)] w-[min(88vw,390px)] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        <div
+          className={`no-print fixed left-24 top-20 z-30 flex max-h-[calc(100vh-6rem)] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl ${drawerWidthClass}`}
+        >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <h3 className="text-sm font-bold text-slate-900">
               {tools.find((t) => t.id === activeTool)?.label}
@@ -290,105 +328,50 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
             )}
 
-            {/* 2. TEMPLATES (All 16 Free) */}
+            {/* 2. TEMPLATES (All 16 with Real Live Scaled Miniature Previews) */}
             {activeTool === 'templates' && (
               <div className="space-y-3">
-                <div className="flex flex-wrap gap-1">
-                  {['All', 'Modern', 'Classic', 'Technical', 'Executive', 'Creative'].map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setTemplateCat(cat)}
-                      className={`rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer ${
-                        templateCat === cat
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1">
+                    {['All', 'Modern', 'Classic', 'Technical', 'Executive', 'Creative'].map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setTemplateCat(cat)}
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                          templateCat === cat
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-700 cursor-pointer">
+                  <span>Keep my current colors &amp; font when switching</span>
+                  <input
+                    type="checkbox"
+                    checked={keepCurrentStyle}
+                    onChange={(e) => setKeepCurrentStyle(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-teal-600"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-3">
                   {TEMPLATES.filter((t) => templateCat === 'All' || t.category === templateCat).map(
-                    (tpl) => {
-                      const active = doc.templateId === tpl.id;
-                      const previewTheme =
-                        COLOR_THEMES.find((c) => c.id === tpl.defaultThemeId) || COLOR_THEMES[0];
-                      return (
-                        <button
-                          key={tpl.id}
-                          type="button"
-                          onClick={() => handleApplyTemplate(tpl.id)}
-                          className={`group overflow-hidden rounded-xl border text-left transition-all cursor-pointer ${
-                            active
-                              ? 'border-teal-600 ring-2 ring-teal-500/30'
-                              : 'border-slate-200 hover:border-slate-300'
-                          }`}
-                        >
-                          {/* Mini Template Wireframe Preview */}
-                          <div className="h-24 bg-slate-50 p-2">
-                            <div className="flex h-full flex-col overflow-hidden rounded border border-slate-200 bg-white shadow-xs">
-                              <div
-                                className="h-5 w-full px-1.5 py-1"
-                                style={{
-                                  backgroundColor:
-                                    tpl.headerVariant === 'banner'
-                                      ? previewTheme.main
-                                      : tpl.headerVariant === 'boxed'
-                                      ? previewTheme.muted
-                                      : '#ffffff',
-                                  borderBottom: `2px solid ${previewTheme.accent}`,
-                                }}
-                              >
-                                <div
-                                  className="h-1.5 w-12 rounded-full"
-                                  style={{
-                                    backgroundColor:
-                                      tpl.headerVariant === 'banner' ? '#ffffff' : previewTheme.main,
-                                  }}
-                                />
-                              </div>
-                              <div
-                                className={`grid flex-1 gap-1.5 p-1.5 ${
-                                  tpl.defaultSingleColumn ? 'grid-cols-1' : 'grid-cols-3'
-                                }`}
-                              >
-                                <div className="col-span-2 space-y-1">
-                                  <div className="h-1 w-10 rounded bg-slate-300" />
-                                  <div className="h-1 w-full rounded bg-slate-200" />
-                                  <div className="h-1 w-4/5 rounded bg-slate-200" />
-                                </div>
-                                {!tpl.defaultSingleColumn && (
-                                  <div className="space-y-1">
-                                    <div
-                                      className="h-1 w-6 rounded"
-                                      style={{ backgroundColor: previewTheme.accent }}
-                                    />
-                                    <div className="h-1 w-full rounded bg-slate-200" />
-                                    <div className="h-1 w-3/4 rounded bg-slate-200" />
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="p-2">
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-slate-900">{tpl.name}</span>
-                              {tpl.originallyPro && (
-                                <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700">
-                                  Free
-                                </span>
-                              )}
-                            </div>
-                            <p className="mt-0.5 line-clamp-2 text-[10px] text-slate-500">
-                              {tpl.description}
-                            </p>
-                          </div>
-                        </button>
-                      );
-                    }
+                    (tpl) => (
+                      <TemplatePreviewCard
+                        key={tpl.id}
+                        template={tpl}
+                        baseDoc={doc}
+                        active={doc.templateId === tpl.id}
+                        keepCurrentStyle={keepCurrentStyle}
+                        onSelect={handleApplyTemplate}
+                      />
+                    )
                   )}
                 </div>
               </div>
@@ -439,7 +422,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     onClick={handleParseText}
                     className="mt-2 w-full rounded-lg bg-teal-600 py-2 font-semibold text-white hover:bg-teal-700 disabled:opacity-40 cursor-pointer"
                   >
-                    Parse & Fill Canvas
+                    Parse &amp; Fill Canvas
                   </button>
                 </div>
               </div>
@@ -464,7 +447,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   bulletSuggestions.map((sug, idx) => (
                     <div
                       key={`${sug.entryId}-${sug.bulletIndex}-${idx}`}
-                      className="rounded-xl border border-slate-200 p-3 space-y-2"
+                      className="space-y-2 rounded-xl border border-slate-200 p-3"
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-slate-800">{sug.entryTitle}</span>
@@ -513,7 +496,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   savedSnippets.map((snip) => (
                     <div
                       key={snip.id}
-                      className="rounded-xl border border-slate-200 p-3 space-y-1.5"
+                      className="space-y-1.5 rounded-xl border border-slate-200 p-3"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
@@ -591,7 +574,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     }`}
                   >
                     <div className="text-xs font-bold">Cover Letter</div>
-                    <div className="mt-0.5 text-[10px] text-slate-500">Matched header & body</div>
+                    <div className="mt-0.5 text-[10px] text-slate-500">Matched header &amp; body</div>
                   </button>
                 </div>
 

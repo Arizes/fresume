@@ -18,6 +18,64 @@ export type TemplateId =
   | 'traditional'
   | 'combined';
 
+export type TemplateHeaderStyle =
+  | 'creative-banner'
+  | 'basic-clean'
+  | 'modern-split'
+  | 'executive-classic'
+  | 'simple-blackbar'
+  | 'functional-asymmetric'
+  | 'professional-3zone'
+  | 'college-split'
+  | 'skillbased-sidebar'
+  | 'minimalist-centered'
+  | 'hybrid-stacked'
+  | 'traditional-notched'
+  | 'general-chevron'
+  | 'it-3zone-card'
+  | 'tech-dual-card'
+  | 'combined-asymmetric';
+
+export type TemplateHeadingStyle =
+  | 'accent-underline'
+  | 'dark-underline'
+  | 'none-stark'
+  | 'circle-icon'
+  | 'circle-icon-ruled'
+  | 'diamond-ring-arrow'
+  | 'square-outline-triangle'
+  | 'square-filled-icon'
+  | 'triple-bar-icon'
+  | 'circle-outline-icon'
+  | 'double-diamond-icon';
+
+export type TemplateColumnMode =
+  | 'single'
+  | 'two-50-50'
+  | 'left-sidebar-white'
+  | 'left-sidebar-dark'
+  | 'right-sidebar-tinted'
+  | 'right-sidebar-shaded'
+  | 'two-50-50-right-shaded';
+
+export type TemplateSkillDisplay =
+  | 'filled-pills'
+  | 'outlined-chips'
+  | 'outlined-capsules'
+  | 'plain-grid'
+  | 'borderless-inline'
+  | 'stacked-tinted'
+  | 'stacked-gray';
+
+export type TemplateBulletStyle =
+  | 'disc'
+  | 'hollow-circle'
+  | 'accent-dot'
+  | 'accent-square'
+  | 'accent-triangle';
+
+export type TemplateTimelineStyle = 'none' | 'hollow-circles' | 'solid-dots';
+
 export type PaperSize = 'a4' | 'letter';
 export type PictureStyle = 'circle' | 'rounded' | 'square' | 'cut-corner' | 'hexagon';
 export type RatingStyle = 'pills' | 'bars' | 'dots' | 'stars' | 'minimal';
@@ -64,8 +122,8 @@ export interface SectionEntry {
   contactName?: string;
   contactEmail?: string;
   level?: number;     // 1-5 for skills/languages
-  proficiency?: string; // e.g. 'Native or Bilingual Proficiency'
-  icon?: string;      // for interests / causes
+  proficiency?: string;
+  icon?: string;
   url?: string;
 }
 
@@ -80,6 +138,10 @@ export interface HeaderData {
   website: string;
   linkedin: string;
   github: string;
+  twitter?: string;
+  stackoverflow?: string;
+  dribbble?: string;
+  medium?: string;
 }
 
 export interface CoverLetterData {
@@ -96,7 +158,7 @@ export interface CoverLetterData {
 export interface LayoutConfig {
   paperSize: PaperSize;
   singleColumn: boolean;
-  columnBalance: number; // -15 to +15 (% shift from 50/50 or template default)
+  columnBalance: number; // -11 to +11 discrete ruler steps
   margins: number;       // px (20 to 64)
   contentSpacing: number; // px (8 to 28)
   showListLabels: boolean;
@@ -165,12 +227,21 @@ export interface TemplateDefinition {
   name: string;
   category: 'Classic' | 'Modern' | 'Creative' | 'Technical' | 'Executive';
   description: string;
-  headerVariant: 'banner' | 'split' | 'centered' | 'minimal' | 'sidebar-accent' | 'boxed';
-  sectionHeadingVariant: 'underline' | 'pill' | 'left-bar' | 'uppercase-clean' | 'dotted' | 'filled';
+  headerStyle: TemplateHeaderStyle;
+  headingStyle: TemplateHeadingStyle;
+  columnMode: TemplateColumnMode;
+  timelineStyle: TemplateTimelineStyle;
+  bulletStyle: TemplateBulletStyle;
+  skillDisplay: TemplateSkillDisplay;
+  languageStyle: 'bars' | 'grid-3' | 'grid-2' | 'stacked';
   defaultSingleColumn: boolean;
-  defaultLeftRatio: number; // percentage e.g. 60
+  defaultLeftRatio: number; // percentage e.g. 50, 33, 67
+  defaultShowPhoto: boolean;
+  defaultPictureStyle: PictureStyle;
   defaultThemeId: string;
   defaultFontId: string;
+  defaultLeftSections?: SectionType[];
+  defaultRightSections?: SectionType[];
   originallyPro?: boolean;
 }
 
@@ -180,6 +251,7 @@ export interface ColorTheme {
   main: string;
   accent: string;
   muted: string;
+  faint: string;
   textOnMain: string;
   group: string;
 }

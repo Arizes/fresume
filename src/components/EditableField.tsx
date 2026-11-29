@@ -9,6 +9,7 @@ interface EditableFieldProps {
   style?: React.CSSProperties;
   tag?: 'div' | 'span' | 'p' | 'h1' | 'h2' | 'h3';
   richText?: boolean;
+  readOnly?: boolean;
 }
 
 export const EditableField: React.FC<EditableFieldProps> = ({
@@ -20,12 +21,13 @@ export const EditableField: React.FC<EditableFieldProps> = ({
   style,
   tag = 'div',
   richText = true,
+  readOnly = false,
 }) => {
   const ref = useRef<HTMLElement | null>(null);
   const isFocusedRef = useRef(false);
 
-  // Sync external updates (undo/redo, template import, optimizer apply) without clobbering active cursor
   useEffect(() => {
+    if (readOnly) return;
     const el = ref.current;
     if (!el || isFocusedRef.current) return;
     if (richText) {
@@ -37,7 +39,26 @@ export const EditableField: React.FC<EditableFieldProps> = ({
         el.textContent = value || '';
       }
     }
-  }, [value, richText]);
+  }, [value, richText, readOnly]);
+
+  const Tag = tag as React.ElementType;
+
+  if (readOnly) {
+    if (richText) {
+      return (
+        <Tag
+          className={className}
+          style={style}
+          dangerouslySetInnerHTML={{ __html: value || '' }}
+        />
+      );
+    }
+    return (
+      <Tag className={className} style={style}>
+        {value || ''}
+      </Tag>
+    );
+  }
 
   const handleInput = (e: React.FormEvent<HTMLElement>) => {
     const el = e.currentTarget;
@@ -63,8 +84,6 @@ export const EditableField: React.FC<EditableFieldProps> = ({
       e.currentTarget.blur();
     }
   };
-
-  const Tag = tag as React.ElementType;
 
   return (
     <Tag
