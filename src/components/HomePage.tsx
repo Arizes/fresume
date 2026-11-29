@@ -452,19 +452,27 @@ export const HomePage: React.FC<HomePageProps> = ({ hasWork, onStart, onContinue
         </div>
       </header>
 
+      <section className="fh-gallery" id="templates" aria-labelledby="tpl-h">
+        <div className="fh-gallery-head fh-in">
+          <h2 id="tpl-h">Pick a template. Change it later.</h2>
+          <p>These are live pages drawn by the editor, not pictures. Choose one to start; you can switch any time without retyping.</p>
+        </div>
+        <TemplateCarousel items={gallery} onPick={(id) => onStart({ templateId: id })} />
+      </section>
+
       <section className="fh-claims" aria-labelledby="claims-h">
         <div className="fh-claims-head fh-in">
           <h2 id="claims-h">Nothing is behind a paywall.</h2>
           <p>Most resume sites let you write for an hour, then charge you to download. Here, everything below is included for everyone.</p>
         </div>
-        <div>
+        <ul className="fh-claim-list fh-in">
           {CLAIMS.map(([h, p]) => (
-            <div className="fh-claim fh-in" key={h}>
+            <li key={h}>
               <h3>{h}</h3>
               <p>{p}</p>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
 
       <section className="fh-how" id="how" aria-labelledby="how-h">
@@ -498,13 +506,6 @@ export const HomePage: React.FC<HomePageProps> = ({ hasWork, onStart, onContinue
         </div>
       </section>
 
-      <section className="fh-gallery" id="templates" aria-labelledby="tpl-h">
-        <div className="fh-gallery-head fh-in">
-          <h2 id="tpl-h">Pick a template. Change it later.</h2>
-          <p>These are live pages drawn by the editor, not pictures. Choose one to start; you can switch any time without retyping.</p>
-        </div>
-        <TemplateCarousel items={gallery} onPick={(id) => onStart({ templateId: id })} />
-      </section>
 
       <section className="fh-faq" id="faq" aria-labelledby="faq-h">
         <h2 id="faq-h" className="fh-in"><span>Fair questions</span></h2>
