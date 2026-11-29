@@ -1,0 +1,83 @@
+import React, { useEffect, useRef } from 'react';
+
+interface EditableFieldProps {
+  value: string;
+  onChange: (nextHtml: string) => void;
+  onFocusElement?: (el: HTMLElement) => void;
+  placeholder?: string;
+  className?: string;
+  style?: React.CSSProperties;
+  tag?: 'div' | 'span' | 'p' | 'h1' | 'h2' | 'h3';
+  richText?: boolean;
+}
+
+export const EditableField: React.FC<EditableFieldProps> = ({
+  value,
+  onChange,
+  onFocusElement,
+  placeholder = 'Click to edit...',
+  className = '',
+  style,
+  tag = 'div',
+  richText = true,
+}) => {
+  const ref = useRef<HTMLElement | null>(null);
+  const isFocusedRef = useRef(false);
+
+  // Sync external updates (undo/redo, template import, optimizer apply) without clobbering active cursor
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || isFocusedRef.current) return;
+    if (richText) {
+      if (el.innerHTML !== value) {
+        el.innerHTML = value || '';
+      }
+    } else {
+      if (el.textContent !== value) {
+        el.textContent = value || '';
+      }
+    }
+  }, [value, richText]);
+
+  const handleInput = (e: React.FormEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    onChange(richText ? el.innerHTML : el.textContent || '');
+  };
+
+  const handleFocus = (e: React.FocusEvent<HTMLElement>) => {
+    isFocusedRef.current = true;
+    if (richText && onFocusElement) {
+      onFocusElement(e.currentTarget);
+    }
+  };
+
+  const handleBlur = (e: React.FocusEvent<HTMLElement>) => {
+    isFocusedRef.current = false;
+    const el = e.currentTarget;
+    onChange(richText ? el.innerHTML : el.textContent || '');
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!richText && e.key === 'Enter') {
+      e.preventDefault();
+      e.currentTarget.blur();
+    }
+  };
+
+  const Tag = tag as React.ElementType;
+
+  return (
+    <Tag
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      data-placeholder={placeholder}
+      className={className}
+      style={style}
+      onInput={handleInput}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
+    />
+  );
+};

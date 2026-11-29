@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+}
+
+/* ============================================================
+   Fresume Document Canvas (Pure DOM + CSS Custom Properties)
+   ============================================================ */
+.fresume-doc {
+  --d-color-main: #2b3a4a;
+  --d-color-accent: #14b8a6;
+  --d-color-main-muted: rgba(43, 58, 74, 0.08);
+  --d-color-text-on-main: #ffffff;
+  --d-page-margin: 40px;
+  --d-content-spacing: 16px;
+  --d-font-size-base: 13.5px;
+  --d-word-spacing: 0px;
+  --d-letter-spacing: 0px;
+  --d-photo-size: 88px;
+  --d-left-width: 62%;
+
+  font-family: var(--d-font-family, 'Ubuntu', sans-serif);
+  font-size: var(--d-font-size-base);
+  word-spacing: var(--d-word-spacing);
+  letter-spacing: var(--d-letter-spacing);
+  color: #1e293b;
+  background-color: #ffffff;
+  line-height: 1.48;
+  position: relative;
+  box-sizing: border-box;
+  transition: box-shadow 0.2s ease;
+}
+
+.fresume-doc.paper-a4 {
+  width: 794px;
+  min-height: 1123px;
+}
+
+.fresume-doc.paper-letter {
+  width: 816px;
+  min-height: 1056px;
+}
+
+.fresume-doc [contenteditable="true"] {
+  outline: none;
+  border-radius: 3px;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.fresume-doc [contenteditable="true"]:hover {
+  background-color: rgba(20, 184, 166, 0.06);
+}
+
+.fresume-doc [contenteditable="true"]:focus {
+  background-color: rgba(20, 184, 166, 0.1);
+  box-shadow: 0 0 0 1.5px rgba(20, 184, 166, 0.45);
+}
+
+.fresume-doc [contenteditable="true"]:empty::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  font-style: italic;
+}
+
+/* Picture Clip Styles (all 5 Pro styles unlocked) */
+.photo-circle {
+  border-radius: 9999px;
+}
+.photo-rounded {
+  border-radius: 14px;
+}
+.photo-square {
+  border-radius: 2px;
+}
+.photo-cut-corner {
+  clip-path: polygon(16% 0, 100% 0, 100% 84%, 84% 100%, 0 100%, 0 16%);
+}
+.photo-hexagon {
+  clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
+}
+
+/* Custom subtle scrollbars for panels */
+.panel-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.panel-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.panel-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+.panel-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* ============================================================
+   Real-Text Print / PDF Export (Zero Watermarks, ATS-Friendly)
+   ============================================================ */
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-canvas-wrapper {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+
+  .fresume-doc {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    min-height: auto !important;
+    transform: none !important;
+  }
+
+  .fresume-doc [contenteditable="true"]:hover,
+  .fresume-doc [contenteditable="true"]:focus {
+    background-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .fresume-section-block {
+    break-inside: avoid-page;
+  }
+
+  .fresume-entry {
+    break-inside: avoid;
+  }
+}
