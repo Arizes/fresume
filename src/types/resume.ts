@@ -118,6 +118,7 @@ export interface SectionEntry {
   startDate?: string; // YYYY-MM
   endDate?: string;   // YYYY-MM or 'present'
   description?: string;
+  listLabel?: string;
   bullets?: string[];
   contactName?: string;
   contactEmail?: string;

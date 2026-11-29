@@ -1381,7 +1381,23 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
               {isTimeline && (
                 <div className="mt-1.5">
                   {doc.layout.showListLabels && (
-                    <div
+                    <EditableField
+                      tag="div"
+                      value={
+                        entry.listLabel !== undefined
+                          ? entry.listLabel
+                          : sectionType === 'education'
+                          ? 'Courses'
+                          : 'Accomplishments / Tasks'
+                      }
+                      onChange={(v) =>
+                        updateEntry(sectionType, entry.id, (e) => ({ ...e, listLabel: v }))
+                      }
+                      richText={false}
+                      readOnly={readOnly}
+                      placeholder={
+                        sectionType === 'education' ? 'Courses' : 'Accomplishments / Tasks'
+                      }
                       className="mb-0.5 text-[0.76em] font-semibold italic tracking-wide"
                       style={{
                         color:
@@ -1391,9 +1407,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                             ? 'rgba(255,255,255,0.55)'
                             : '#94a3b8',
                       }}
-                    >
-                      Accomplishments / Tasks
-                    </div>
+                    />
                   )}
                   <ul className="space-y-1">
                     {(entry.bullets || []).map((bullet, bIdx) => (

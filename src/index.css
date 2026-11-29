@@ -173,6 +173,10 @@
     box-shadow: none !important;
   }
 
+  .fresume-doc [contenteditable="true"]:empty::before {
+    content: none !important;
+  }
+
   .fresume-section-block {
     break-inside: avoid-page;
   }
