@@ -172,7 +172,7 @@ export function analyzeResumeAts(doc: ResumeDocument): AtsReport {
     label: 'Optimal Word Count',
     passed: lengthPass,
     severity: lengthPass ? 'pass' : 'warning',
-    detail: `Current length: ${wordCount} words. Most ATS-friendly resumes sit between 250 and 850 words.`,
+    detail: `Current length: ${wordCount} words. Most ATS-friendly resumes sit between 180 and 950 words.`,
   });
 
   // 7. Real Text PDF Layer & Layout Tip

@@ -62,30 +62,34 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const tools: Array<{
     id: Exclude<SidebarTool, null>;
     label: string;
+    shortLabel: string;
     icon: React.ReactNode;
     badge?: string;
   }> = [
     {
       id: 'ats',
       label: 'ATS Checker',
+      shortLabel: 'ATS',
       icon: <ShieldCheck className="h-4 w-4" />,
       badge: `${atsReport.score}`,
     },
-    { id: 'templates', label: 'Templates', icon: <LayoutGrid className="h-4 w-4" /> },
-    { id: 'import', label: 'Import', icon: <FileUp className="h-4 w-4" /> },
+    { id: 'templates', label: 'Templates', shortLabel: 'Templates', icon: <LayoutGrid className="h-4 w-4" /> },
+    { id: 'import', label: 'Import Content', shortLabel: 'Import', icon: <FileUp className="h-4 w-4" /> },
     {
       id: 'optimizer',
-      label: 'Optimizer',
+      label: 'Content Optimizer',
+      shortLabel: 'Optimize',
       icon: <Sparkles className="h-4 w-4" />,
       badge: bulletSuggestions.length > 0 ? `${bulletSuggestions.length}` : undefined,
     },
     {
       id: 'saved',
-      label: 'Saved',
+      label: 'Saved Content',
+      shortLabel: 'Saved',
       icon: <Bookmark className="h-4 w-4" />,
       badge: savedSnippets.length > 0 ? `${savedSnippets.length}` : undefined,
     },
-    { id: 'cover-letter', label: 'Cover Letter', icon: <Mail className="h-4 w-4" /> },
+    { id: 'cover-letter', label: 'Cover Letter', shortLabel: 'Letter', icon: <Mail className="h-4 w-4" /> },
   ];
 
   const handleApplyTemplate = (templateId: ResumeDocument['templateId']) => {
@@ -203,7 +207,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               title={tool.label}
             >
               {tool.icon}
-              <span className="max-w-[54px] truncate leading-none">{tool.label}</span>
+              <span className="leading-none">{tool.shortLabel}</span>
               {tool.badge && (
                 <span
                   className={`absolute right-1 top-1 rounded-full px-1 text-[9px] font-bold leading-tight ${

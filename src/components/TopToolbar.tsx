@@ -228,12 +228,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         </div>
 
         {/* Right: Export & Download PDF */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={onExportJson}
             title="Export JSON backup"
-            className="hidden items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 md:flex cursor-pointer"
+            className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 lg:flex cursor-pointer"
           >
             <FileJson className="h-3.5 w-3.5 text-slate-500" />
             JSON
@@ -241,9 +241,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <button
             type="button"
             onClick={onDownloadPdf}
-            className="flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 cursor-pointer"
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 cursor-pointer"
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4 shrink-0" />
             <span>Download PDF</span>
           </button>
         </div>
