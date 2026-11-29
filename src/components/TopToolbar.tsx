@@ -41,6 +41,7 @@ interface TopToolbarProps {
   onExportWord: () => void;
   onExportPlainText: () => void;
   onExportJson: () => void;
+  onGoHome: () => void;
 }
 
 export const TopToolbar: React.FC<TopToolbarProps> = ({
@@ -62,6 +63,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onExportWord,
   onExportPlainText,
   onExportJson,
+  onGoHome,
 }) => {
   const [docsOpen, setDocsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -90,7 +92,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2 px-3 md:gap-3 md:px-4">
         {/* Left: Brand & My Documents */}
         <div className="flex min-w-0 items-center gap-2 md:gap-3">
-          <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onGoHome}
+            title="Back to the Fresumey home page"
+            className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg text-left"
+          >
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-teal-500 to-slate-800 font-bold text-white shadow-sm">
               F
             </div>
@@ -103,7 +110,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               </div>
               <div className="hidden text-[10px] text-slate-400 lg:block">Open-Source Builder</div>
             </div>
-          </div>
+          </button>
 
           <div className="hidden h-5 w-px bg-slate-200 sm:block" />
 

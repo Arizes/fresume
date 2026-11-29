@@ -1,420 +1,438 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, Github, User } from 'lucide-react';
-import { COLOR_THEMES, TEMPLATES } from '../data/presets';
+import { Link2 } from 'lucide-react';
+import { TEMPLATES } from '../data/presets';
+import { createDefaultDocument } from '../data/defaultDocument';
 import { ResumeDocument, TemplateDefinition, TemplateId } from '../types/resume';
 import { ResumeCanvas } from './ResumeCanvas';
-import { TemplatePreviewCard } from './TemplatePreviewCard';
-import { LocalUser } from './AuthModal';
+import './home.css';
+
+export interface StartOptions {
+  templateId?: TemplateId;
+  fullName?: string;
+  title?: string;
+}
 
 interface HomePageProps {
-  sampleDoc: ResumeDocument;
-  user: LocalUser | null;
-  documentCount: number;
-  onStartEditor: (template?: TemplateDefinition, themeId?: string) => void;
-  onOpenAuth: () => void;
+  hasWork: boolean;
+  onStart: (opts?: StartOptions) => void;
+  onContinue: () => void;
+  onImport: () => void;
 }
 
 const NOOP = () => {};
+const GITHUB_URL = 'https://github.com/Arizes/fresume';
+const HERO_TEMPLATES: TemplateId[] = ['modern', 'combined', 'executive', 'minimalist', 'creative'];
+const GALLERY_TEMPLATES: TemplateId[] = ['modern', 'executive', 'creative', 'minimalist', 'combined', 'tech', 'traditional'];
 
-const HERO_SHOWCASE_IDS: TemplateId[] = ['combined', 'modern', 'skill-based', 'general', 'hybrid'];
-const HERO_SWATCH_IDS = ['slate-teal', 'midnight-cyan', 'steel-crimson', 'teal-amber', 'charcoal-gold'];
+function docForTemplate(base: ResumeDocument, tpl: TemplateDefinition): ResumeDocument {
+  return {
+    ...base,
+    type: 'resume',
+    templateId: tpl.id,
+    themeId: tpl.defaultThemeId,
+    fontId: tpl.defaultFontId,
+    backgroundId: 'none',
+    layout: {
+      ...base.layout,
+      paperSize: 'letter',
+      singleColumn: tpl.defaultSingleColumn,
+      columnBalance: 0,
+      showPhoto: tpl.defaultShowPhoto,
+      pictureStyle: tpl.defaultPictureStyle,
+      leftSections: tpl.defaultLeftSections ?? base.layout.leftSections,
+      rightSections: tpl.defaultRightSections ?? base.layout.rightSections,
+    },
+  };
+}
 
-export const HomePage: React.FC<HomePageProps> = ({
-  sampleDoc,
-  user,
-  documentCount,
-  onStartEditor,
-  onOpenAuth,
-}) => {
-  const [heroTemplateId, setHeroTemplateId] = useState<TemplateId>('combined');
-  const [heroThemeId, setHeroThemeId] = useState<string>('slate-teal');
-  const [galleryCategory, setGalleryCategory] = useState<string>('All');
-  const heroFrameRef = useRef<HTMLDivElement | null>(null);
-  const [heroFrameWidth, setHeroFrameWidth] = useState(460);
-
+/** A real, read-only resume page scaled to the width of its frame. */
+const LiveSheet: React.FC<{ doc: ResumeDocument; className?: string; label: string }> = ({ doc, className, label }) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [w, setW] = useState(0);
   useEffect(() => {
-    const el = heroFrameRef.current;
+    const el = ref.current;
     if (!el) return;
-    const update = () => {
-      if (el.clientWidth > 0) setHeroFrameWidth(el.clientWidth);
-    };
+    const update = () => setW(el.clientWidth);
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const scale = w ? w / 816 : 0;
+  return (
+    <div ref={ref} className={className} data-ui role="img" aria-label={label}>
+      {scale > 0 && (
+        <div className="fh-sheet-inner" style={{ width: 816, transform: `scale(${scale})` }}>
+          <ResumeCanvas doc={doc} onChangeDoc={NOOP} readOnly />
+        </div>
+      )}
+    </div>
+  );
+};
 
-  const heroTemplate =
-    TEMPLATES.find((t) => t.id === heroTemplateId) || TEMPLATES[0];
+const STAGES = [
+  {
+    name: 'Import',
+    clause: 'Start from the resume you have.',
+    text: 'Drop in a PDF or Word file. Fresumey reads it inside your browser and fills every section: jobs, dates, schooling, skills, languages.',
+  },
+  {
+    name: 'Edit',
+    clause: 'Type right on the page.',
+    text: 'There are no forms to fill. Click any line of the resume and change it, with bold, italics and links where you need them.',
+  },
+  {
+    name: 'Style',
+    clause: 'Try every look for free.',
+    text: '23 templates, dozens of colour themes and fonts. Switching never loses your words, and none of them is locked.',
+  },
+  {
+    name: 'Download',
+    clause: 'Take the PDF and go.',
+    text: 'A clean PDF with selectable text for applicant tracking systems. No watermark, no page limit, no checkout screen.',
+  },
+];
 
-  const heroPreviewDoc = useMemo<ResumeDocument>(() => {
+const StageFragment: React.FC<{ stage: number }> = ({ stage }) => {
+  if (stage === 0)
+    return (
+      <div className="fh-ui fh-fade" data-ui key="s0">
+        <h4>Import resume</h4>
+        <div className="ui-drop">Drop a PDF, DOCX or TXT file here</div>
+        <div className="ui-file">
+          jordan-mills-resume.pdf <span>182 KB</span>
+        </div>
+        <div className="ui-bar"><i /></div>
+        <table>
+          <tbody>
+            <tr><td>Work experience</td><td>3 jobs</td></tr>
+            <tr><td>Education</td><td>1 entry</td></tr>
+            <tr><td>Skills</td><td>11 skills</td></tr>
+            <tr><td>Certifications</td><td>2 entries</td></tr>
+            <tr><td>Languages</td><td>English, Spanish</td></tr>
+          </tbody>
+        </table>
+      </div>
+    );
+  if (stage === 1)
+    return (
+      <div className="fh-ui fh-fade" data-ui key="s1">
+        <div className="ui-toolbar" aria-hidden="true">
+          <b className="on">B</b><b><i>I</i></b><b><u>U</u></b><b><Link2 size={14} /></b>
+        </div>
+        <div className="ui-entry-title">Operations Manager</div>
+        <div className="ui-entry-sub">Distribution Center · Amarillo, TX</div>
+        <div className="ui-entry-date">Jan 2021 – Present</div>
+        <ul>
+          <li>Managed 380 associates across four shifts and a $42M budget.</li>
+          <li className="ui-editing">
+            Raised on-time shipping from 91% to <strong>98.4%</strong> by redesigning pick paths
+            <span className="ui-caret" />
+          </li>
+          <li>Cut overtime hours 22% with a new shift-bidding schedule.</li>
+        </ul>
+      </div>
+    );
+  if (stage === 2)
+    return (
+      <div className="fh-ui fh-fade" data-ui key="s2">
+        <h4>Templates</h4>
+        <div className="ui-list">
+          <div className="ui-row">Modern <span>2 columns</span></div>
+          <div className="ui-row sel">Executive <span>Selected</span></div>
+          <div className="ui-row">Minimalist <span>1 column</span></div>
+          <div className="ui-row">Creative <span>Sidebar</span></div>
+        </div>
+        <div className="ui-swatches" aria-hidden="true">
+          <i style={{ background: '#1e3a5f' }} />
+          <i className="sel" style={{ background: '#0f766e' }} />
+          <i style={{ background: '#7f1d1d' }} />
+          <i style={{ background: '#3f3f46' }} />
+          <i style={{ background: '#a16207' }} />
+          <i style={{ background: '#4c1d95' }} />
+        </div>
+      </div>
+    );
+  return (
+    <div className="fh-ui fh-fade" data-ui key="s3">
+      <div className="ui-dl">Download PDF</div>
+      <div className="ui-meta">
+        <div>jordan-mills-resume.pdf</div>
+        <div>1 page · US Letter · selectable text</div>
+        <div>Watermark: none</div>
+        <div>Price: $0</div>
+      </div>
+    </div>
+  );
+};
+
+const CLAIMS = [
+  ['Every template is free.', '23 designs with every colour theme and font. Nothing is greyed out or marked Pro.'],
+  ['The PDF download is free.', 'No watermark, no trial, no page limit. Download as often as you like.'],
+  ['Bring the resume you already have.', 'PDF, Word or plain text, read inside your browser and sorted into sections.'],
+  ['Check it against the job post.', 'Paste a job description to get an ATS score and the keywords you are missing.'],
+  ['Write the cover letter here too.', 'A matching letter in the same template, plus a tracker for every application.'],
+  ['Your data stays on your computer.', 'Saved in this browser. No account, no upload, no copy on our servers.'],
+];
+
+const FAQ = [
+  ['Is it really free?', 'Yes. Fresumey is open source under the MIT license. Every template, the PDF and Word downloads, the ATS checker and the cover letter tools cost nothing, and there is no paid tier to upgrade to.'],
+  ['Do I need an account?', 'No. Open the editor and start typing. There is no sign-up, email or password anywhere in Fresumey.'],
+  ['Where is my resume saved?', 'In your browser’s local storage on this device. Nothing is sent to a server. Clearing your browser data deletes it, so use Export → JSON now and then to keep a backup you can import later.'],
+  ['Will it get past applicant tracking systems?', 'The PDF keeps real, selectable text, and the single-column templates are the safest choice for strict systems. The ATS score is an estimate to help you improve the resume, not a promise from any employer’s software.'],
+  ['Can I import my old resume?', 'Yes: PDF, DOCX, TXT or Markdown. It is read in your browser and placed into a new resume, so the one you are working on is never overwritten. Scanned PDFs have no text to read; upload the Word file or paste the text instead.'],
+  ['Can I see the code?', 'Yes. The whole project is on GitHub. You can read it, report a problem, or run your own copy.'],
+];
+
+function useReveal() {
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>('.fh-in'));
+    if (!('IntersectionObserver' in window)) {
+      els.forEach((el) => el.classList.add('is-in'));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) {
+            e.target.classList.add('is-in');
+            io.unobserve(e.target);
+          }
+        }
+      },
+      { rootMargin: '0px 0px -10% 0px' }
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+}
+
+export const HomePage: React.FC<HomePageProps> = ({ hasWork, onStart, onContinue, onImport }) => {
+  const base = useMemo(() => createDefaultDocument('resume', 'Preview'), []);
+  const [name, setName] = useState('');
+  const [title, setTitle] = useState('');
+  const [heroTpl, setHeroTpl] = useState<TemplateId>('modern');
+  const [stage, setStage] = useState(0);
+  const [closingName, setClosingName] = useState('');
+  useReveal();
+
+  const heroDoc = useMemo(() => {
+    const tpl = TEMPLATES.find((t) => t.id === heroTpl) || TEMPLATES[0];
+    const d = docForTemplate(base, tpl);
     return {
-      ...sampleDoc,
-      type: 'resume',
-      templateId: heroTemplate.id,
-      themeId: heroThemeId,
-      fontId: heroTemplate.defaultFontId,
-      backgroundId: 'none',
-      layout: {
-        ...sampleDoc.layout,
-        paperSize: 'letter',
-        singleColumn: heroTemplate.defaultSingleColumn,
-        columnBalance: 0,
-        showPhoto: heroTemplate.defaultShowPhoto,
-        pictureStyle: heroTemplate.defaultPictureStyle,
-        margins: 36,
-        contentSpacing: 13,
-        leftSections: heroTemplate.defaultLeftSections ?? sampleDoc.layout.leftSections,
-        rightSections: heroTemplate.defaultRightSections ?? sampleDoc.layout.rightSections,
+      ...d,
+      header: {
+        ...d.header,
+        fullName: name.trim() || d.header.fullName,
+        title: title.trim() || d.header.title,
       },
     };
-  }, [sampleDoc, heroTemplate, heroThemeId]);
+  }, [base, heroTpl, name, title]);
 
-  const filteredTemplates = TEMPLATES.filter(
-    (t) => galleryCategory === 'All' || t.category === galleryCategory
+  const gallery = useMemo(
+    () =>
+      GALLERY_TEMPLATES.map((id) => TEMPLATES.find((t) => t.id === id)!)
+        .filter(Boolean)
+        .map((tpl) => ({ tpl, doc: docForTemplate(base, tpl) })),
+    [base]
   );
 
+  const startHero = () =>
+    onStart({ templateId: heroTpl, fullName: name.trim() || undefined, title: title.trim() || undefined });
+
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-slate-900">
-      {/* Clean Editorial Header */}
-      <header className="sticky top-0 z-40 border-b border-stone-200/80 bg-[#FAF9F6]/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
-          <a href="#top" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 font-bold text-white">
-              F
-            </div>
-            <div className="leading-none">
-              <div className="text-lg font-bold tracking-tight text-slate-900">Fresumey</div>
-              <div className="text-[11px] font-medium text-stone-500">Open-Source Resume Studio</div>
-            </div>
-          </a>
+    <div className="fh">
+      <nav className="fh-nav" aria-label="Main">
+        <a className="fh-wordmark" href="/" aria-label="Fresumey home">
+          <i aria-hidden="true" />
+          Fresumey
+        </a>
+        <ul>
+          <li><a href="#templates">Templates</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#faq">Questions</a></li>
+          <li><a href={GITHUB_URL} target="_blank" rel="noreferrer">GitHub</a></li>
+        </ul>
+        <button type="button" className="fh-btn" onClick={hasWork ? onContinue : () => onStart()}>
+          {hasWork ? 'Open my resume' : 'Open the editor'}
+        </button>
+      </nav>
 
-          <nav className="hidden items-center gap-7 text-sm font-medium text-stone-600 md:flex">
-            <a href="#templates" className="hover:text-slate-900 transition-colors">
-              Templates (16)
-            </a>
-            <a href="#comparison" className="hover:text-slate-900 transition-colors">
-              Free vs Account
-            </a>
-            <a
-              href="https://github.com/Arizes/fresume"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 hover:text-slate-900 transition-colors"
-            >
-              <Github className="h-4 w-4" /> GitHub
-            </a>
-          </nav>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              className="flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:border-slate-400 hover:text-slate-900 cursor-pointer"
-            >
-              <User className="h-3.5 w-3.5 text-teal-600" />
-              <span>{user ? user.name : 'Sign In'}</span>
+      <header className="fh-hero">
+        <div className="fh-hero-copy">
+          <h1><span>Build your resume.</span> <span>Pay nothing.</span></h1>
+          <p className="fh-hero-sub">
+            Every template, the PDF download and the ATS check are free. No account, no watermark, and your
+            resume never leaves your browser.
+          </p>
+          <div className="fh-hero-actions">
+            <button type="button" className="fh-btn fh-btn--accent" onClick={startHero}>
+              Create my resume
             </button>
-            <button
-              type="button"
-              onClick={() => onStartEditor()}
-              className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-700 transition-colors cursor-pointer"
-            >
-              <span>{documentCount > 0 ? 'Open Editor' : 'Build Resume'}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+            <button type="button" className="fh-link" onClick={onImport}>
+              Import an existing resume
             </button>
           </div>
+
+          <div className="fh-try" data-ui>
+            <p>Try it: type here and watch the page.</p>
+            <div className="fh-try-fields">
+              <label>
+                Your name
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Alex Rivera" maxLength={40} autoComplete="name" />
+              </label>
+              <label>
+                Job title
+                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Operations Manager" maxLength={50} autoComplete="organization-title" />
+              </label>
+            </div>
+            <div className="fh-templates" role="group" aria-label="Template">
+              {HERO_TEMPLATES.map((id) => {
+                const tpl = TEMPLATES.find((t) => t.id === id);
+                if (!tpl) return null;
+                return (
+                  <button key={id} type="button" className="fh-chip" aria-pressed={heroTpl === id} onClick={() => setHeroTpl(id)}>
+                    {tpl.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="fh-stage" aria-hidden="false">
+          <LiveSheet
+            doc={heroDoc}
+            className="fh-sheet"
+            label={`Live preview of a resume for ${heroDoc.header.fullName} in the ${heroTpl} template`}
+          />
         </div>
       </header>
 
-      {/* Split Editorial Hero: Real Resume Output as Primary Material + Live Interactive Switcher */}
-      <section id="top" className="border-b border-stone-200/80">
-        <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-14 sm:px-8 lg:grid-cols-12 lg:py-20">
-          {/* Left Column: Direct Claim & Zero-Friction Entry */}
-          <div className="lg:col-span-6">
-            <h1
-              className="text-4xl font-bold tracking-tight text-slate-950 sm:text-5xl lg:text-[56px] lg:leading-[1.06]"
-              style={{ fontFamily: "'Lora', Georgia, serif" }}
-            >
-              Build a resume without hitting a paywall.
-            </h1>
-
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-stone-600 sm:text-lg">
-              Every template, font, color palette, layout control, ATS check, and watermark-free PDF export is unlocked from the start.{' '}
-              <strong className="font-semibold text-slate-900">
-                No sign-up required
-              </strong>{' '}
-              — only create a free account if you want to save and manage multiple resumes.
-            </p>
-
-            <div className="mt-8 flex flex-wrap items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => onStartEditor(heroTemplate, heroThemeId)}
-                className="flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-teal-900/10 hover:bg-teal-700 transition-colors cursor-pointer"
-              >
-                <span>Start Building — No Sign-Up</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-              <a
-                href="#templates"
-                className="rounded-xl border border-stone-300 bg-white px-5 py-3.5 text-sm font-semibold text-slate-800 hover:border-slate-400 hover:bg-stone-50 transition-colors"
-              >
-                Browse All 16 Templates
-              </a>
-            </div>
-
-            <div className="mt-9 grid max-w-lg grid-cols-2 gap-x-6 gap-y-2.5 border-t border-stone-200 pt-6 text-xs font-medium text-stone-600 sm:grid-cols-4">
-              <div>
-                <div className="text-lg font-bold text-slate-950">16</div>
-                <div>Distinct templates</div>
-              </div>
-              <div>
-                <div className="text-lg font-bold text-slate-950">74</div>
-                <div>Color palettes</div>
-              </div>
-              <div>
-                <div className="text-lg font-bold text-slate-950">18</div>
-                <div>Typefaces</div>
-              </div>
-              <div>
-                <div className="text-lg font-bold text-teal-700">$0</div>
-                <div>Zero watermarks</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Column: Live Interactive DOM Resume Showcase (One Live Thing) */}
-          <div className="lg:col-span-6">
-            <div className="rounded-2xl border border-stone-200/90 bg-[#ECEAE3] p-4 shadow-inner sm:p-6">
-              {/* Live Scaled Resume Sheet */}
-              <div
-                ref={heroFrameRef}
-                className="relative mx-auto w-full max-w-[440px] overflow-hidden rounded-md bg-white shadow-xl ring-1 ring-slate-900/10"
-                style={{ height: `${Math.round(heroFrameWidth * (1056 / 816))}px` }}
-              >
-                <div
-                  className="origin-top-left"
-                  style={{
-                    width: '816px',
-                    transform: `scale(${heroFrameWidth / 816})`,
-                    pointerEvents: 'none',
-                  }}
-                >
-                  <ResumeCanvas doc={heroPreviewDoc} onChangeDoc={NOOP} readOnly />
-                </div>
-              </div>
-
-              {/* Interactive Live Switcher Bar */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/95 px-3.5 py-2.5 shadow-xs ring-1 ring-stone-200/80">
-                <div className="flex flex-wrap items-center gap-1">
-                  {HERO_SHOWCASE_IDS.map((id) => {
-                    const tpl = TEMPLATES.find((t) => t.id === id)!;
-                    const active = heroTemplateId === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => {
-                          setHeroTemplateId(id);
-                          setHeroThemeId(tpl.defaultThemeId);
-                        }}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-slate-900 text-white'
-                            : 'text-stone-600 hover:bg-stone-100 hover:text-slate-900'
-                        }`}
-                      >
-                        {tpl.name}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {HERO_SWATCH_IDS.map((tid) => {
-                    const th = COLOR_THEMES.find((c) => c.id === tid)!;
-                    const active = heroThemeId === tid;
-                    return (
-                      <button
-                        key={tid}
-                        type="button"
-                        title={th.name}
-                        onClick={() => setHeroThemeId(tid)}
-                        className={`h-5 w-5 rounded-full border-2 transition-transform hover:scale-110 cursor-pointer ${
-                          active ? 'border-slate-900 scale-110' : 'border-white shadow-xs'
-                        }`}
-                        style={{
-                          background: `linear-gradient(135deg, ${th.main} 52%, ${th.accent} 52%)`,
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
+      <section className="fh-claims" aria-labelledby="claims-h">
+        <div className="fh-claims-head fh-in">
+          <h2 id="claims-h">Nothing is behind a paywall.</h2>
+          <p>Most resume sites let you write for an hour, then charge you to download. Here, everything below is included for everyone.</p>
         </div>
-      </section>
-
-      {/* Full Live 16-Template Gallery */}
-      <section id="templates" className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:py-20">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <h2
-              className="text-3xl font-bold tracking-tight text-slate-950"
-              style={{ fontFamily: "'Lora', Georgia, serif" }}
-            >
-              Pick any of the 16 templates and start typing.
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm text-stone-600">
-              Every preview below is rendered live from Fresumey’s document engine. Click any template to jump straight into the editor with zero sign-up.
-            </p>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap gap-1.5">
-            {['All', 'Modern', 'Classic', 'Technical', 'Executive', 'Creative'].map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setGalleryCategory(cat)}
-                className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  galleryCategory === cat
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:text-slate-900'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {filteredTemplates.map((tpl) => (
-            <TemplatePreviewCard
-              key={tpl.id}
-              template={tpl}
-              baseDoc={sampleDoc}
-              active={false}
-              keepCurrentStyle={false}
-              onSelect={(selected) => onStartEditor(selected, selected.defaultThemeId)}
-            />
+        <div>
+          {CLAIMS.map(([h, p]) => (
+            <div className="fh-claim fh-in" key={h}>
+              <h3>{h}</h3>
+              <p>{p}</p>
+            </div>
           ))}
         </div>
       </section>
 
-      {/* Honest Free vs Optional Account Ledger */}
-      <section id="comparison" className="border-t border-stone-200 bg-white py-16 lg:py-20">
-        <div className="mx-auto max-w-5xl px-5 sm:px-8">
-          <div className="max-w-2xl">
-            <h2
-              className="text-3xl font-bold tracking-tight text-slate-950"
-              style={{ fontFamily: "'Lora', Georgia, serif" }}
-            >
-              No sign-up by default. Free account only for multi-resume storage.
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-stone-600">
-              Other builders let you spend an hour writing your resume, then block the PDF download behind a $24/month paywall. Fresumey gives you everything immediately.
-            </p>
-          </div>
-
-          <div className="mt-8 overflow-x-auto rounded-2xl border border-stone-200">
-            <table className="w-full min-w-[560px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-stone-200 bg-[#FAF9F6] text-xs font-bold uppercase tracking-wider text-stone-500">
-                  <th className="px-5 py-4">Feature</th>
-                  <th className="px-5 py-4">Guest (No Sign-Up)</th>
-                  <th className="px-5 py-4 text-teal-800">Free Account (Optional)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100 text-xs sm:text-sm">
-                {[
-                  ['All 16 Resume Templates', 'Included', 'Included'],
-                  ['74 Color Themes & 20 Backgrounds', 'Included', 'Included'],
-                  ['18 Fonts + Custom Margins & Spacing', 'Included', 'Included'],
-                  ['All 21 Sections (Core + Specialized)', 'Included', 'Included'],
-                  ['Pages per Document', 'Unlimited', 'Unlimited'],
-                  ['Real-Text PDF Export & JSON Backup', 'Included · Zero watermark', 'Included · Zero watermark'],
-                  ['ATS Checker, Optimizer & Cover Letter Mode', 'Included', 'Included'],
-                  ['Saved Documents in Workspace', '1 active document (auto-saved)', 'Unlimited saved resumes & cover letters'],
-                ].map(([feat, guest, acct]) => (
-                  <tr key={feat} className="hover:bg-stone-50/60">
-                    <td className="px-5 py-3.5 font-medium text-slate-900">{feat}</td>
-                    <td className="px-5 py-3.5 text-stone-600">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Check className="h-4 w-4 text-emerald-600" />
-                        {guest}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 font-medium text-teal-900">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Check className="h-4 w-4 text-teal-600" />
-                        {acct}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-slate-950 px-6 py-6 text-white">
-            <div>
-              <div className="text-lg font-bold">Ready to write your resume?</div>
-              <p className="mt-0.5 text-xs text-slate-300">
-                Jump directly into the editor — no credit card, no email gate, no watermark.
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              {!user && (
-                <button
-                  type="button"
-                  onClick={onOpenAuth}
-                  className="rounded-xl border border-white/20 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10 cursor-pointer"
-                >
-                  Create Free Account
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onStartEditor()}
-                className="flex items-center gap-1.5 rounded-xl bg-teal-500 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-teal-400 cursor-pointer"
-              >
-                <span>Open Editor Free</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+      <section className="fh-how" id="how" aria-labelledby="how-h">
+        <div className="fh-how-left">
+          <h2 id="how-h" className="fh-fade" key={`h${stage}`}>{STAGES[stage].clause}</h2>
+          <p className="fh-fade" key={`p${stage}`}>{STAGES[stage].text}</p>
+        </div>
+        <div className="fh-how-right">
+          <StageFragment stage={stage} />
+        </div>
+        <div className="fh-how-controls">
+          <label htmlFor="fh-stage-range">Step</label>
+          <input
+            id="fh-stage-range"
+            className="fh-range"
+            type="range"
+            min={0}
+            max={3}
+            step={1}
+            value={stage}
+            onChange={(e) => setStage(Number(e.target.value))}
+            aria-valuetext={STAGES[stage].name}
+          />
+          <div className="fh-stops">
+            {STAGES.map((s, i) => (
+              <button key={s.name} type="button" aria-current={stage === i ? 'step' : undefined} onClick={() => setStage(i)}>
+                {s.name}
               </button>
-            </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Clean Footer */}
-      <footer className="border-t border-stone-200 bg-[#FAF9F6] py-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-5 text-xs text-stone-500 sm:flex-row sm:px-8">
-          <div className="flex items-center gap-2 font-medium text-slate-700">
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 text-[11px] font-bold text-white">
-              F
-            </span>
-            <span>Fresumey — Open-source under MIT License</span>
-          </div>
-          <div className="flex items-center gap-5">
-            <a
-              href="https://github.com/Arizes/fresume"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 hover:text-slate-900"
-            >
-              <Github className="h-3.5 w-3.5" /> github.com/Arizes/fresume
-            </a>
-            <button
-              type="button"
-              onClick={() => onStartEditor()}
-              className="font-semibold text-teal-700 hover:underline cursor-pointer"
-            >
-              Open Editor →
+      <section className="fh-gallery" id="templates" aria-labelledby="tpl-h">
+        <div className="fh-gallery-head fh-in">
+          <h2 id="tpl-h">Pick a template. Change it later.</h2>
+          <p>These are live pages drawn by the editor, not pictures. Choose one to start; you can switch any time without retyping.</p>
+        </div>
+        <div className="fh-grid fh-in">
+          {gallery.map(({ tpl, doc }) => (
+            <button key={tpl.id} type="button" className="fh-tile" onClick={() => onStart({ templateId: tpl.id })}>
+              <LiveSheet doc={doc} className="fh-tile-sheet" label={`${tpl.name} resume template`} />
+              <span className="fh-tile-name">{tpl.name}</span>
             </button>
+          ))}
+          <button type="button" className="fh-tile fh-tile-all" onClick={() => onStart()}>
+            <strong>23</strong>
+            <span>See all templates in the editor</span>
+          </button>
+        </div>
+      </section>
+
+      <section className="fh-faq" id="faq" aria-labelledby="faq-h">
+        <h2 id="faq-h" className="fh-in"><span>Fair questions</span></h2>
+        <div className="fh-faq-list">
+          {FAQ.map(([q, a], i) => (
+            <details key={q} open={i === 0}>
+              <summary>{q}</summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section className="fh-close" aria-label="Start your resume">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onStart({ fullName: closingName.trim() || undefined });
+          }}
+        >
+          <label htmlFor="fh-close-name">My name is </label>
+          <input id="fh-close-name" value={closingName} onChange={(e) => setClosingName(e.target.value)} placeholder="your name" maxLength={40} autoComplete="name" />
+          . Let’s <button type="submit">start</button>
+        </form>
+        <p className="fh-close-note">
+          This opens the editor with your name on a new resume. Nothing is sent anywhere; it stays in this browser.
+        </p>
+      </section>
+
+      <footer className="fh-foot">
+        <div className="fh-blocks" aria-label="Fresumey">
+          {'Fresumey'.split('').map((ch, i) => (
+            <span key={i} aria-hidden="true">{ch}</span>
+          ))}
+        </div>
+        <div className="fh-foot-cols">
+          <div>
+            <strong>Build</strong>
+            <button type="button" onClick={() => onStart()}>Open the editor</button>
+            <button type="button" onClick={onImport}>Import a resume</button>
           </div>
+          <div>
+            <strong>Learn</strong>
+            <a href="#how">How it works</a>
+            <a href="#templates">Templates</a>
+            <a href="#faq">Questions</a>
+          </div>
+          <div>
+            <strong>Code</strong>
+            <a href={GITHUB_URL} target="_blank" rel="noreferrer">GitHub</a>
+            <a href={`${GITHUB_URL}/issues`} target="_blank" rel="noreferrer">Report a problem</a>
+          </div>
+          <div>
+            <strong>Privacy</strong>
+            <p style={{ marginTop: 8 }}>No accounts, no tracking cookies. Your resumes live in your browser’s storage.</p>
+          </div>
+        </div>
+        <div className="fh-foot-last">
+          <span>© {new Date().getFullYear()} Fresumey contributors · MIT License</span>
+          <button type="button" className="fh-btn fh-btn--accent" onClick={() => onStart()}>Start free</button>
         </div>
       </footer>
     </div>

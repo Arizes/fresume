@@ -218,8 +218,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     try {
       const extractedText = await extractResumeTextFromFile(file);
       const updated = parseRawResumeText(extractedText, doc);
-      onChangeDoc(() => updated);
-      onNotify(`Imported "${file.name}" into canvas`);
+      onImportJsonDoc({ ...updated, id: createId(), type: 'resume' });
+      onNotify(`Imported "${file.name}" as a new resume`);
       onSelectTool(null);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'Failed to extract resume text from file.');
@@ -237,9 +237,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const handleParseText = () => {
     if (!rawPasteText.trim()) return;
     const updated = parseRawResumeText(rawPasteText, doc);
-    onChangeDoc(() => updated);
+    onImportJsonDoc({ ...updated, id: createId(), type: 'resume' });
     setRawPasteText('');
-    onNotify('Parsed resume text into editor');
+    onNotify('Created a new resume from your text');
     onSelectTool(null);
   };
 

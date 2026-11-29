@@ -20,6 +20,15 @@ import { JobTrackerModal } from './components/JobTrackerModal';
 import { generateTailoredCoverLetter } from './utils/careerToolkit';
 import { exportPlainText, exportWordDocument } from './utils/exporters';
 import { analyzeJobMatch } from './utils/jobMatcher';
+import { HomePage, StartOptions } from './components/HomePage';
+import { TEMPLATES } from './data/presets';
+
+type AppRoute = 'home' | 'editor';
+
+function getRouteFromLocation(): AppRoute {
+  if (typeof window === 'undefined') return 'home';
+  return window.location.pathname.startsWith('/editor') ? 'editor' : 'home';
+}
 
 const STORAGE_DOCS_KEY = 'fresume_documents_v1';
 const STORAGE_ACTIVE_KEY = 'fresume_active_doc_v1';
@@ -66,6 +75,7 @@ function loadInitialJobs(): JobApplication[] {
 }
 
 export default function App() {
+  const [route, setRoute] = useState<AppRoute>(getRouteFromLocation);
   const [documents, setDocuments] = useState<ResumeDocument[]>(loadInitialDocs);
   const [activeDocId, setActiveDocId] = useState<string>(() => {
     const saved = localStorage.getItem(STORAGE_ACTIVE_KEY);
@@ -90,6 +100,23 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
 
   const activeDoc = documents.find((d) => d.id === activeDocId) || documents[0];
+
+  const navigate = useCallback((next: AppRoute) => {
+    setRoute(next);
+    const path = next === 'editor' ? '/editor' : '/';
+    if (window.location.pathname !== path) window.history.pushState({}, '', path);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setRoute(getRouteFromLocation());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  useEffect(() => {
+    if (route === 'home') document.title = 'Fresumey — Free Resume Builder, No Paywall';
+  }, [route]);
 
   useEffect(() => {
     const onResize = () => setViewportWidth(window.innerWidth);
@@ -180,7 +207,7 @@ export default function App() {
         document.activeElement?.getAttribute('contenteditable') === 'true' ||
         document.activeElement?.tagName === 'INPUT' ||
         document.activeElement?.tagName === 'TEXTAREA';
-      if (isEditable) return;
+      if (isEditable || route !== 'editor') return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -192,7 +219,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo]);
+  }, [handleUndo, handleRedo, route]);
 
   const handleCreateDoc = (
     type: DocumentType,
@@ -374,9 +401,55 @@ export default function App() {
     }, 60);
   };
 
+  // Home page actions -------------------------------------------------------
+  const startFromTemplate = (opts: StartOptions = {}) => {
+    const { templateId, fullName, title } = opts;
+    const tpl = TEMPLATES.find((t) => t.id === templateId) || (fullName || title ? TEMPLATES.find((t) => t.id === 'modern') : undefined);
+    if (tpl) {
+      const base = createDefaultDocument('resume', fullName ? `${fullName} — Resume` : `${tpl.name} Resume`);
+      if (fullName) base.header.fullName = fullName;
+      if (title) base.header.title = title;
+      base.templateId = tpl.id;
+      base.themeId = tpl.defaultThemeId;
+      base.fontId = tpl.defaultFontId;
+      base.layout = {
+        ...base.layout,
+        singleColumn: tpl.defaultSingleColumn,
+        showPhoto: tpl.defaultShowPhoto,
+        pictureStyle: tpl.defaultPictureStyle,
+        ...(tpl.defaultLeftSections ? { leftSections: tpl.defaultLeftSections } : {}),
+        ...(tpl.defaultRightSections ? { rightSections: tpl.defaultRightSections } : {}),
+      };
+      setDocuments((prev) => [base, ...prev]);
+      setActiveDocId(base.id);
+      setHistoryPast([]);
+      setHistoryFuture([]);
+    }
+    setActiveSidebarTool(null);
+    navigate('editor');
+  };
+
+  const openImportFromHome = () => {
+    setActiveTopPanel(null);
+    setActiveSidebarTool('import');
+    navigate('editor');
+  };
+
+  if (route === 'home') {
+    return (
+      <HomePage
+        hasWork={documents.length > 1 || documents.some((d) => d.updatedAt !== d.createdAt)}
+        onStart={startFromTemplate}
+        onContinue={() => navigate('editor')}
+        onImport={openImportFromHome}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-100 text-slate-900">
       <TopToolbar
+        onGoHome={() => navigate('home')}
         doc={activeDoc}
         documents={documents}
         jobCount={jobs.length}
