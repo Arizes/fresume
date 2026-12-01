@@ -158,12 +158,17 @@
     height: auto !important;
   }
 
+  .min-h-screen {
+    background: #ffffff !important;
+  }
+
   .fresumey-doc {
     box-shadow: none !important;
     border-radius: 0 !important;
     margin: 0 !important;
     width: 100% !important;
-    min-height: auto !important;
+    /* fill the printed page so sidebars run to the bottom and no app background shows */
+    min-height: 100vh !important;
     transform: none !important;
   }
 

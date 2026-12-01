@@ -4,7 +4,7 @@
 
 ## Features (All 100% Free)
 
-- **16 Complete Templates** — *Modern, Professional, Executive, Creative, Simple, Functional, College, Basic, Tech, Skill-Based, General, Hybrid, IT, Minimalist, Traditional, and Combined*
+- **24 Complete Templates** — *Structure, Modern, Professional, Executive, Creative, Simple, Functional, College, Basic, Tech, Skill-Based, General, Hybrid, IT, Minimalist, Traditional, Combined, Foundation, Heritage, Expanse, Impact, Precision, Endurance, and Pulse*
 - **74 Dual-Color Themes & 20 Creative Backgrounds** — Instant live theming via CSS Custom Properties (`--d-color-main`, `--d-color-accent`, `--d-page-margin`, etc.)
 - **18 Typography Families + Fine-Grained Spacing** — Full control over text size, word spacing, and letter spacing
 - **Full Custom Layout Engine** — Live column-balance ruler slider, custom margins & content spacing, A4 / US Letter paper sizes, single-column ATS toggle, **7 core sections + 14 specialized sections**, and **5 profile picture frame styles**

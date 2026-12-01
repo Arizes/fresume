@@ -874,6 +874,13 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             style={{ borderLeftColor: 'var(--d-color-accent)' }}
           />
         );
+      case 'dash-bracket':
+        return (
+          <span
+            className="mt-[0.62em] h-[1.5px] w-[7px] shrink-0 rounded-full"
+            style={{ backgroundColor: 'var(--d-color-accent)' }}
+          />
+        );
       default:
         return <span className="mt-[0.48em] h-[4.5px] w-[4.5px] shrink-0 rounded-full bg-slate-500" />;
     }
@@ -1036,6 +1043,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
       // filled-pills | outlined-chips | outlined-capsules
       const isFilled = sd === 'filled-pills';
+      const isSoft = sd === 'soft-pills';
       const isCapsule = sd === 'outlined-capsules';
 
       return (
@@ -1044,10 +1052,17 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             <div
               key={entry.id}
               className={`group/item relative flex items-center gap-1 px-2.5 py-1 text-[0.87em] font-medium ${
-                isCapsule ? 'rounded-full border' : isFilled ? 'rounded' : 'rounded border'
+                isCapsule ? 'rounded-full border' : isFilled || isSoft ? 'rounded' : 'rounded border'
               }`}
               style={
-                isFilled
+                isSoft
+                  ? {
+                      backgroundColor: onDark
+                        ? 'rgba(255,255,255,0.18)'
+                        : 'color-mix(in srgb, var(--d-color-main) 28%, #ffffff)',
+                      color: onDark ? '#ffffff' : '#0f172a',
+                    }
+                  : isFilled
                   ? {
                       backgroundColor: onDark ? 'rgba(255,255,255,0.18)' : 'var(--d-color-main)',
                       color: '#ffffff',
@@ -1419,7 +1434,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       style={{ color: 'var(--d-color-accent)' }}
                     >
                       {!readOnly && <Calendar className="no-print h-3 w-3 opacity-70" />}
-                      <span>{formattedDates || 'Add dates'}</span>
+                      {formattedDates ? <span>{formattedDates}</span> : <span className="no-print">Add dates</span>}
                     </button>
 
                     {!readOnly && editingDateKey === dateKey && (
@@ -1544,7 +1559,24 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       }}
                     />
                   )}
-                  <ul className="space-y-1">
+                  <ul
+                    className="space-y-1"
+                    style={
+                      template.bulletStyle === 'dash-bracket' && !onDark && (entry.bullets || []).length > 0
+                        ? {
+                            // light bracket around the bullet list: [ ... ]
+                            borderLeft: '1px solid #cbd5e1',
+                            borderRight: '1px solid #cbd5e1',
+                            backgroundImage:
+                              'linear-gradient(#cbd5e1,#cbd5e1),linear-gradient(#cbd5e1,#cbd5e1),linear-gradient(#cbd5e1,#cbd5e1),linear-gradient(#cbd5e1,#cbd5e1)',
+                            backgroundSize: '5px 1px',
+                            backgroundPosition: 'left top, left bottom, right top, right bottom',
+                            backgroundRepeat: 'no-repeat',
+                            padding: '3px 8px',
+                          }
+                        : undefined
+                    }
+                  >
                     {(entry.bullets || []).map((bullet, bIdx) => (
                       <li
                         key={bIdx}

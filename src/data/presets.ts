@@ -44,8 +44,27 @@ export const SECTION_MAP: Record<string, SectionMeta> = Object.fromEntries(
   SECTION_CATALOG.map((s) => [s.type, s])
 );
 
-// All 23 Distinct Novoresume-Inspired Templates (16 Classic + 7 2026 Release — All Pro Unlocked)
+// All 24 Distinct Novoresume-Inspired Templates (16 Classic + 8 2026 Release — All Pro Unlocked)
 export const TEMPLATES: TemplateDefinition[] = [
+  {
+    id: 'structure',
+    name: 'Structure',
+    category: 'Modern',
+    description: 'ATS-friendly single column with a timeline rail, dark ruled headings & soft filled skill tags.',
+    headerStyle: 'professional-3zone',
+    headingStyle: 'dark-underline',
+    columnMode: 'single',
+    timelineStyle: 'hollow-circles',
+    bulletStyle: 'dash-bracket',
+    skillDisplay: 'soft-pills',
+    languageStyle: 'grid-3',
+    defaultSingleColumn: true,
+    defaultLeftRatio: 100,
+    defaultShowPhoto: false,
+    defaultPictureStyle: 'rounded',
+    defaultThemeId: 'graphite-blue',
+    defaultFontId: 'ubuntu',
+  },
   {
     id: 'precision',
     name: 'Precision',

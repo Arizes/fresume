@@ -141,7 +141,7 @@ export function createDefaultDocument(
           startDate: '2025-01',
           endDate: 'present',
           bullets: [
-            'Created a zero-paywall, privacy-first resume and cover letter studio with ATS scoring and 23 templates.',
+            'Created a zero-paywall, privacy-first resume and cover letter studio with ATS scoring and 24 templates.',
           ],
         },
       ],
