@@ -96,8 +96,9 @@ type PdfTextItem = { str: string; transform: number[]; width: number; height: nu
 
 export async function extractTextFromPdf(buffer: ArrayBuffer): Promise<string> {
   const pdfjs = await import('pdfjs-dist');
-  const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
-  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+  // new URL(..., import.meta.url) resolves to a string in both `vite dev` and production builds
+  // (the `?url` import came back undefined under the dev server's dependency optimizer).
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href;
 
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
   const pages: PdfPage[] = [];
