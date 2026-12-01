@@ -874,6 +874,13 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             style={{ borderLeftColor: 'var(--d-color-accent)' }}
           />
         );
+      case 'dash-bracket':
+        return (
+          <span
+            className="mt-[0.62em] h-[1.5px] w-[7px] shrink-0 rounded-full"
+            style={{ backgroundColor: 'var(--d-color-accent)' }}
+          />
+        );
       default:
         return <span className="mt-[0.48em] h-[4.5px] w-[4.5px] shrink-0 rounded-full bg-slate-500" />;
     }
@@ -1552,7 +1559,24 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       }}
                     />
                   )}
-                  <ul className="space-y-1">
+                  <ul
+                    className="space-y-1"
+                    style={
+                      template.bulletStyle === 'dash-bracket' && !onDark && (entry.bullets || []).length > 0
+                        ? {
+                            // light bracket around the bullet list: [ ... ]
+                            borderLeft: '1px solid #cbd5e1',
+                            borderRight: '1px solid #cbd5e1',
+                            backgroundImage:
+                              'linear-gradient(#cbd5e1,#cbd5e1),linear-gradient(#cbd5e1,#cbd5e1),linear-gradient(#cbd5e1,#cbd5e1),linear-gradient(#cbd5e1,#cbd5e1)',
+                            backgroundSize: '5px 1px',
+                            backgroundPosition: 'left top, left bottom, right top, right bottom',
+                            backgroundRepeat: 'no-repeat',
+                            padding: '3px 8px',
+                          }
+                        : undefined
+                    }
+                  >
                     {(entry.bullets || []).map((bullet, bIdx) => (
                       <li
                         key={bIdx}

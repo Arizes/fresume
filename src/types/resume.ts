@@ -88,7 +88,8 @@ export type TemplateBulletStyle =
   | 'hollow-circle'
   | 'accent-dot'
   | 'accent-square'
-  | 'accent-triangle';
+  | 'accent-triangle'
+  | 'dash-bracket';
 
 export type TemplateTimelineStyle = 'none' | 'hollow-circles' | 'solid-dots';
 
