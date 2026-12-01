@@ -89,9 +89,10 @@ export type TemplateBulletStyle =
   | 'accent-dot'
   | 'accent-square'
   | 'accent-triangle'
+  | 'dash'
   | 'dash-bracket';
 
-export type TemplateTimelineStyle = 'none' | 'hollow-circles' | 'solid-dots';
+export type TemplateTimelineStyle = 'none' | 'hollow-circles' | 'solid-dots' | 'accent-tab' | 'dash-marker';
 
 export type PaperSize = 'a4' | 'letter';
 export type PictureStyle = 'circle' | 'rounded' | 'square' | 'cut-corner' | 'hexagon';
@@ -148,6 +149,7 @@ export interface SectionEntry {
   contactEmail?: string;
   level?: number;     // 1-5 for skills/languages
   proficiency?: string;
+  gpa?: string;       // education only
   icon?: string;
   url?: string;
 }
