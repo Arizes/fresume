@@ -1036,6 +1036,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
       // filled-pills | outlined-chips | outlined-capsules
       const isFilled = sd === 'filled-pills';
+      const isSoft = sd === 'soft-pills';
       const isCapsule = sd === 'outlined-capsules';
 
       return (
@@ -1044,10 +1045,17 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             <div
               key={entry.id}
               className={`group/item relative flex items-center gap-1 px-2.5 py-1 text-[0.87em] font-medium ${
-                isCapsule ? 'rounded-full border' : isFilled ? 'rounded' : 'rounded border'
+                isCapsule ? 'rounded-full border' : isFilled || isSoft ? 'rounded' : 'rounded border'
               }`}
               style={
-                isFilled
+                isSoft
+                  ? {
+                      backgroundColor: onDark
+                        ? 'rgba(255,255,255,0.18)'
+                        : 'color-mix(in srgb, var(--d-color-main) 28%, #ffffff)',
+                      color: onDark ? '#ffffff' : '#0f172a',
+                    }
+                  : isFilled
                   ? {
                       backgroundColor: onDark ? 'rgba(255,255,255,0.18)' : 'var(--d-color-main)',
                       color: '#ffffff',
@@ -1419,7 +1427,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       style={{ color: 'var(--d-color-accent)' }}
                     >
                       {!readOnly && <Calendar className="no-print h-3 w-3 opacity-70" />}
-                      <span>{formattedDates || 'Add dates'}</span>
+                      {formattedDates ? <span>{formattedDates}</span> : <span className="no-print">Add dates</span>}
                     </button>
 
                     {!readOnly && editingDateKey === dateKey && (

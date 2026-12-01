@@ -233,7 +233,7 @@ const STAGES = [
   {
     name: 'Style',
     clause: 'Try every look for free.',
-    text: '23 templates, dozens of colour themes and fonts. Switching never loses your words, and none of them is locked.',
+    text: '24 templates, dozens of colour themes and fonts. Switching never loses your words, and none of them is locked.',
   },
   {
     name: 'Download',
@@ -316,7 +316,7 @@ const StageFragment: React.FC<{ stage: number }> = ({ stage }) => {
 };
 
 const CLAIMS = [
-  ['Every template is free.', '23 designs with every colour theme and font. Nothing is greyed out or marked Pro.'],
+  ['Every template is free.', '24 designs with every colour theme and font. Nothing is greyed out or marked Pro.'],
   ['The PDF download is free.', 'No watermark, no trial, no page limit. Download as often as you like.'],
   ['Bring the resume you already have.', 'PDF, Word or plain text, read inside your browser and sorted into sections.'],
   ['Check it against the job post.', 'Paste a job description to get an ATS score and the keywords you are missing.'],

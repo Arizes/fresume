@@ -23,7 +23,8 @@ export type TemplateId =
   | 'impact'
   | 'precision'
   | 'endurance'
-  | 'pulse';
+  | 'pulse'
+  | 'structure';
 
 export type TemplateHeaderStyle =
   | 'creative-banner'
@@ -79,7 +80,8 @@ export type TemplateSkillDisplay =
   | 'plain-grid'
   | 'borderless-inline'
   | 'stacked-tinted'
-  | 'stacked-gray';
+  | 'stacked-gray'
+  | 'soft-pills';
 
 export type TemplateBulletStyle =
   | 'disc'
