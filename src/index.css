@@ -182,8 +182,9 @@
     content: none !important;
   }
 
-  .fresumey-section-block {
-    break-inside: avoid-page;
+  /* Let long sections flow across pages; keep each heading with its first entry. */
+  .fresumey-section-block h2 {
+    break-after: avoid-page;
   }
 
   .fresumey-entry {

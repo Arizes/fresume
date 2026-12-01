@@ -874,6 +874,13 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             style={{ borderLeftColor: 'var(--d-color-accent)' }}
           />
         );
+      case 'dash':
+        return (
+          <span
+            className="mt-[0.62em] h-[1.5px] w-[6px] shrink-0 rounded-full"
+            style={{ backgroundColor: 'currentColor' }}
+          />
+        );
       case 'dash-bracket':
         return (
           <span
@@ -1059,8 +1066,8 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   ? {
                       backgroundColor: onDark
                         ? 'rgba(255,255,255,0.18)'
-                        : 'color-mix(in srgb, var(--d-color-main) 28%, #ffffff)',
-                      color: onDark ? '#ffffff' : '#0f172a',
+                        : 'color-mix(in srgb, var(--d-color-main) 40%, #ffffff)',
+                      color: onDark ? '#ffffff' : '#000000',
                     }
                   : isFilled
                   ? {
@@ -1313,11 +1320,13 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
     // 5. TIMELINE & SIMPLE ENTRIES (with optional vertical timeline guide rail)
     const isTimeline = meta?.kind === 'timeline';
-    const showTimelineRail = isTimeline && template.timelineStyle !== 'none';
+    const ts = template.timelineStyle;
+    const showTimelineMarker = isTimeline && ts !== 'none';
+    const showTimelineRail = isTimeline && (ts === 'hollow-circles' || ts === 'solid-dots');
 
     return (
       <div
-        className={showTimelineRail ? 'relative pl-4' : ''}
+        className={showTimelineMarker ? 'relative pl-4' : ''}
         style={{ display: 'flex', flexDirection: 'column', gap: 'var(--d-content-spacing)' }}
       >
         {showTimelineRail && (
@@ -1333,6 +1342,18 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
           return (
             <div key={entry.id} className="fresumey-entry group/entry relative">
+              {showTimelineMarker && ts === 'accent-tab' && (
+                <span
+                  className="absolute -left-[16px] top-[1px] h-[1.15em] w-[6px] rounded-[1px]"
+                  style={{ backgroundColor: 'var(--d-color-accent)' }}
+                />
+              )}
+              {showTimelineMarker && ts === 'dash-marker' && (
+                <span
+                  className="absolute -left-[16px] top-[0.55em] h-[3px] w-[10px]"
+                  style={{ backgroundColor: onDark ? '#ffffff' : 'var(--d-color-main)' }}
+                />
+              )}
               {showTimelineRail && (
                 <span
                   className="absolute -left-[16px] top-[5px] h-[9px] w-[9px] rounded-full"
@@ -1405,7 +1426,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 style={{ fontSize: '1.01em' }}
               />
 
-              <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+              <div className="mt-0.5 flex flex-col gap-y-0.5">
                 <EditableField
                   tag="div"
                   value={entry.subtitle || ''}
@@ -1420,6 +1441,14 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   }}
                 />
 
+                {/* Meta line (Novoresume style): dates | location | GPA */}
+                <div
+                  className={`flex flex-wrap items-baseline gap-x-1.5 text-[0.83em] ${
+                    onDark ? 'text-white/70' : 'text-slate-600'
+                  } ${!formattedDates && !entry.location && !entry.gpa ? 'print:hidden' : ''} ${
+                    readOnly && !formattedDates && !entry.location && !entry.gpa ? 'hidden' : ''
+                  }`}
+                >
                 {(formattedDates || (isTimeline && !readOnly)) && (
                   <div className="relative">
                     <button
@@ -1428,17 +1457,14 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       onClick={() =>
                         !readOnly && setEditingDateKey(editingDateKey === dateKey ? null : dateKey)
                       }
-                      className={`flex items-center gap-1 text-[0.83em] italic ${
-                        readOnly ? '' : 'cursor-pointer hover:underline'
-                      }`}
-                      style={{ color: 'var(--d-color-accent)' }}
+                      className={`flex items-center gap-1 ${readOnly ? '' : 'cursor-pointer hover:underline'}`}
                     >
                       {!readOnly && <Calendar className="no-print h-3 w-3 opacity-70" />}
                       {formattedDates ? <span>{formattedDates}</span> : <span className="no-print">Add dates</span>}
                     </button>
 
                     {!readOnly && editingDateKey === dateKey && (
-                      <div className="no-print absolute right-0 top-6 z-40 w-60 rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-xl">
+                      <div className="no-print absolute left-0 top-6 z-40 w-60 rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-xl">
                         <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-700">
                           <span>Edit Dates</span>
                           <button
@@ -1498,19 +1524,34 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                     )}
                   </div>
                 )}
+                {entry.location !== undefined && isTimeline && (
+                  <>
+                    {formattedDates && entry.location && <span aria-hidden="true">|</span>}
+                    <EditableField
+                      tag="span"
+                      value={entry.location || ''}
+                      onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, location: v }))}
+                      richText={false}
+                      readOnly={readOnly}
+                      placeholder="City, Country"
+                    />
+                  </>
+                )}
+                {sectionType === 'education' && (entry.gpa || !readOnly) && (
+                  <>
+                    {(formattedDates || entry.location) && entry.gpa && <span aria-hidden="true">|</span>}
+                    <EditableField
+                      tag="span"
+                      value={entry.gpa || ''}
+                      onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, gpa: v }))}
+                      richText={false}
+                      readOnly={readOnly}
+                      placeholder="GPA (or similar)"
+                    />
+                  </>
+                )}
+                </div>
               </div>
-
-              {entry.location !== undefined && isTimeline && (
-                <EditableField
-                  tag="div"
-                  value={entry.location || ''}
-                  onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, location: v }))}
-                  richText={false}
-                  readOnly={readOnly}
-                  placeholder="Location"
-                  className={`text-[0.83em] ${onDark ? 'text-white/65' : 'text-slate-500'}`}
-                />
-              )}
 
               {entry.description !== undefined && (!isTimeline || entry.description) && (
                 <EditableField
@@ -2062,11 +2103,17 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           }}
         >
           <div className="flex flex-col" style={{ gap: 'calc(var(--d-content-spacing) * 1.35)' }}>
-            {doc.layout.leftSections.map((sec, i) =>
-              renderSectionBlock('left', sec, i, doc.layout.leftSections.length)
-            )}
-            {doc.layout.rightSections.map((sec, i) =>
-              renderSectionBlock('right', sec, i, doc.layout.rightSections.length)
+            {/* Novoresume order: alternate left/right column sections */}
+            {Array.from(
+              { length: Math.max(doc.layout.leftSections.length, doc.layout.rightSections.length) },
+              (_, i) => [
+                i < doc.layout.leftSections.length
+                  ? renderSectionBlock('left', doc.layout.leftSections[i], i, doc.layout.leftSections.length)
+                  : null,
+                i < doc.layout.rightSections.length
+                  ? renderSectionBlock('right', doc.layout.rightSections[i], i, doc.layout.rightSections.length)
+                  : null,
+              ]
             )}
           </div>
         </div>
@@ -2304,15 +2351,15 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         <header style={{ padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin) 12px' }}>
           <div className="flex items-start justify-between gap-5">
             <div className="flex items-center gap-4">
-              {renderPhoto({ borderColor: 'var(--d-color-accent)' })}
+              {renderPhoto({ borderColor: 'var(--d-color-main)' })}
               {renderNameTitleSummary({
-                nameColor: 'var(--d-color-accent)',
-                titleColor: '#334155',
+                nameColor: 'var(--d-color-main)',
+                titleColor: 'var(--d-color-accent)',
                 hideSummary: true,
               })}
             </div>
-            <div className="w-[34%] shrink-0">
-              {renderContactList({ layout: 'column', align: 'right', iconBox: 'solid-dark' })}
+            <div className="w-[34%] shrink-0 border-l border-slate-300 pl-4">
+              {renderContactList({ layout: 'column', align: 'left', iconBox: 'none' })}
             </div>
           </div>
           {doc.layout.showSummary && doc.type === 'resume' && (
@@ -2322,7 +2369,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
               onChange={(v) => updateHeader('summary', v)}
               onFocusElement={onFocusRichElement}
               readOnly={readOnly}
-              className="mt-3.5 border-y border-slate-200 py-2.5 text-[0.92em] leading-relaxed text-slate-700"
+              className="mt-3.5 text-[0.92em] leading-relaxed text-slate-700"
             />
           )}
         </header>

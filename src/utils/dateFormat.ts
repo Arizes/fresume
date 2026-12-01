@@ -20,9 +20,9 @@ export function formatResumeDate(value: string | undefined, prefs: PreferencesCo
   }
 
   if (prefs.dateFormat === 'y-m-d') {
-    return `${year}${sep}${monthNum}`;
+    return `${year} ${sep} ${monthNum}`;
   }
-  return `${monthNum}${sep}${year}`;
+  return `${monthNum} ${sep} ${year}`;
 }
 
 export function formatDateRange(
