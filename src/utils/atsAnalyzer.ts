@@ -188,12 +188,12 @@ export function analyzeResumeAts(doc: ResumeDocument): AtsReport {
   // 7. Real Text PDF Layer & Layout Tip
   checks.push({
     id: 'ats-layout',
-    label: 'Selectable Text & Clean DOM Export',
-    passed: true,
-    severity: 'pass',
+    label: doc.layout.singleColumn ? 'Single-column reading order' : 'Two-column reading order',
+    passed: doc.layout.singleColumn,
+    severity: doc.layout.singleColumn ? 'pass' : 'warning',
     detail: doc.layout.singleColumn
-      ? 'Single-column layout enabled — maximum compatibility with legacy ATS parsers.'
-      : 'DOM text layer is 100% selectable. For strict enterprise ATS, you can toggle Single Column in Layout.',
+      ? 'Single-column layout — screening software reads your resume top to bottom in the right order.'
+      : 'Text is selectable, but some ATS read two columns side by side, mixing sidebar text (skills, contacts) into your work history. For online applications, turn on Single Column in Layout or pick a template marked ATS-SAFE.',
   });
 
   // Compute NovoResume-style 5-Area ATS Breakdown
@@ -226,7 +226,7 @@ export function analyzeResumeAts(doc: ResumeDocument): AtsReport {
       id: 'format',
       label: 'Format & Structure',
       score: Math.max(20, Math.min(100, formatScore)),
-      note: doc.layout.singleColumn ? 'Single-column ATS-optimal' : 'Clean 2-column text layer',
+      note: doc.layout.singleColumn ? 'Single-column ATS-optimal' : '2 columns: some ATS read out of order',
     },
     {
       id: 'job-match',

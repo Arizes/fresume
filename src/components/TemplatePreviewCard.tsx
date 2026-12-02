@@ -103,6 +103,15 @@ export const TemplatePreviewCard: React.FC<TemplatePreviewCardProps> = React.mem
             </div>
           )}
 
+          {template.defaultSingleColumn && (
+            <span
+              title="Single column: screening software (ATS) reads it top to bottom in the right order."
+              className="absolute bottom-2 left-2 rounded-md bg-sky-700/95 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-white shadow-xs"
+            >
+              ATS-SAFE
+            </span>
+          )}
+
           {template.originallyPro && (
             <span className="absolute left-2 top-2 rounded-md bg-emerald-600/95 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-white shadow-xs">
               PRO • FREE
