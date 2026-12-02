@@ -53,6 +53,8 @@ interface ResumeCanvasProps {
   onFocusRichElement?: (el: HTMLElement) => void;
   onSaveSnippet?: (sectionType: SectionType, entry: SectionEntry) => void;
   onOpenContactsModal?: () => void;
+  /** Opens the "Add or Remove Sections" panel (shown as a button under the last section). */
+  onOpenSections?: () => void;
   readOnly?: boolean;
 }
 
@@ -77,6 +79,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   onFocusRichElement,
   onSaveSnippet,
   onOpenContactsModal,
+  onOpenSections,
   readOnly = false,
 }) => {
   const [activeSection, setActiveSection] = useState<SectionType | null>(null);
@@ -116,13 +119,15 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   };
 
   const pageHeightPx = doc.layout.paperSize === 'a4' ? 1123 : 1056;
+  const addSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Track multi-page height so we can render subtle page-break indicators (hidden in print)
   useEffect(() => {
     if (readOnly || !articleRef.current) return;
     const el = articleRef.current;
     const measure = () => {
-      const h = el.scrollHeight;
+      // Editor-only UI (the "Add a section" button) never prints, so it must not count toward pages.
+      const h = el.scrollHeight - (addSectionRef.current?.offsetHeight ?? 0);
       setPageCount(Math.max(1, Math.ceil((h - 4) / pageHeightPx)));
     };
     measure();
@@ -2899,6 +2904,21 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           {renderHeader()}
           {renderStandardBody()}
         </>
+      )}
+
+      {/* Discoverable "add a section" entry point (editor only, never printed) */}
+      {!readOnly && onOpenSections && (
+        <div ref={addSectionRef} className="no-print" style={{ padding: '6px var(--d-page-margin) 18px' }}>
+          <button
+            type="button"
+            onClick={onOpenSections}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-teal-300 bg-teal-50/50 px-4 py-3 text-[13px] font-semibold text-teal-800 transition-colors hover:border-teal-500 hover:bg-teal-50 cursor-pointer"
+          >
+            <span className="text-base leading-none">+</span>
+            Add a section
+            <span className="font-normal text-teal-700/80">— Projects, Achievements, Certificates, Volunteer, your own…</span>
+          </button>
+        </div>
       )}
 
       {/* Multi-Page Visual Break Guides (for unlimited pages; hidden in PDF print) */}

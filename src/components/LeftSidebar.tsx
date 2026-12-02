@@ -6,6 +6,7 @@ import {
   Eye,
   FileUp,
   LayoutGrid,
+  ListPlus,
   Mail,
   Plus,
   ShieldCheck,
@@ -28,12 +29,14 @@ import { analyzeJobMatch } from '../utils/jobMatcher';
 import { parseRawResumeText } from '../utils/textImporter';
 import { CareerToolkitPanel } from './CareerToolkitPanel';
 import { JobMatcherPanel } from './JobMatcherPanel';
+import { SectionPicker } from './SectionPicker';
 import { TemplatePreviewCard } from './TemplatePreviewCard';
 
 export type SidebarTool =
   | 'ats'
   | 'job-match'
   | 'templates'
+  | 'sections'
   | 'import'
   | 'optimizer'
   | 'saved'
@@ -121,6 +124,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       label: 'Templates & Examples',
       shortLabel: 'Templates',
       icon: <LayoutGrid className="h-4 w-4" />,
+    },
+    {
+      id: 'sections',
+      label: 'Add or Remove Sections',
+      shortLabel: 'Sections',
+      icon: <ListPlus className="h-4 w-4" />,
     },
     {
       id: 'optimizer',
@@ -514,6 +523,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 onOpenCoverLetterGenerator={() => onSelectTool('cover-letter')}
                 onNotify={onNotify}
               />
+            )}
+
+            {/* SECTIONS: add Projects, Achievements, Certificates, custom sections… */}
+            {activeTool === 'sections' && (
+              <SectionPicker doc={doc} onChangeDoc={onChangeDoc} variant="full" onNotify={onNotify} />
             )}
 
             {/* 3. TEMPLATES (16) + INDUSTRY ROLE EXAMPLES (6) */}

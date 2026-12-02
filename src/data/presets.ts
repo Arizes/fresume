@@ -12,32 +12,34 @@ export interface SectionMeta {
   core: boolean;
   kind: 'timeline' | 'skills' | 'languages' | 'tags' | 'simple' | 'references';
   defaultColumn: 'left' | 'right';
+  /** One line telling job seekers what the section is for. */
+  hint?: string;
 }
 
 export const SECTION_CATALOG: SectionMeta[] = [
   // 7 Core Sections
-  { type: 'experience', label: 'Work Experience', core: true, kind: 'timeline', defaultColumn: 'left' },
-  { type: 'education', label: 'Education', core: true, kind: 'timeline', defaultColumn: 'left' },
-  { type: 'skills', label: 'Skills', core: true, kind: 'skills', defaultColumn: 'right' },
-  { type: 'projects', label: 'Projects', core: true, kind: 'timeline', defaultColumn: 'left' },
-  { type: 'achievements', label: 'Achievements', core: true, kind: 'simple', defaultColumn: 'right' },
-  { type: 'languages', label: 'Languages', core: true, kind: 'languages', defaultColumn: 'right' },
-  { type: 'interests', label: 'Interests', core: true, kind: 'tags', defaultColumn: 'right' },
+  { type: 'experience', label: 'Work Experience', core: true, kind: 'timeline', defaultColumn: 'left', hint: 'Jobs, internships and contract work' },
+  { type: 'education', label: 'Education', core: true, kind: 'timeline', defaultColumn: 'left', hint: 'Schools, degrees, diplomas and training programs' },
+  { type: 'skills', label: 'Skills', core: true, kind: 'skills', defaultColumn: 'right', hint: 'Tools, systems and abilities employers search for' },
+  { type: 'projects', label: 'Projects', core: true, kind: 'timeline', defaultColumn: 'left', hint: 'Side projects, school or portfolio work worth showing' },
+  { type: 'achievements', label: 'Achievements', core: true, kind: 'simple', defaultColumn: 'right', hint: 'Wins you can point to: records, promotions, results' },
+  { type: 'languages', label: 'Languages', core: true, kind: 'languages', defaultColumn: 'right', hint: 'Languages you speak and how well' },
+  { type: 'interests', label: 'Interests', core: true, kind: 'tags', defaultColumn: 'right', hint: 'Hobbies that add personality or show relevant skills' },
   // 14 Specialized Sections (All Free in Fresumey)
-  { type: 'awards', label: 'Awards', core: false, kind: 'simple', defaultColumn: 'right' },
-  { type: 'causes', label: 'Causes', core: false, kind: 'tags', defaultColumn: 'right' },
-  { type: 'certificates', label: 'Certificates', core: false, kind: 'simple', defaultColumn: 'right' },
-  { type: 'cited-publications', label: 'Cited Publications', core: false, kind: 'simple', defaultColumn: 'left' },
-  { type: 'conferences', label: 'Conferences & Courses', core: false, kind: 'simple', defaultColumn: 'right' },
-  { type: 'freelance', label: 'Freelance Projects', core: false, kind: 'timeline', defaultColumn: 'left' },
-  { type: 'organizations', label: 'Organizations', core: false, kind: 'timeline', defaultColumn: 'right' },
-  { type: 'publications', label: 'Publications', core: false, kind: 'simple', defaultColumn: 'left' },
-  { type: 'references', label: 'References', core: false, kind: 'references', defaultColumn: 'right' },
-  { type: 'soft-skills', label: 'Soft Skills', core: false, kind: 'skills', defaultColumn: 'right' },
-  { type: 'teaching', label: 'Teaching Experience', core: false, kind: 'timeline', defaultColumn: 'left' },
-  { type: 'technical-skills', label: 'Technical Skills', core: false, kind: 'skills', defaultColumn: 'right' },
-  { type: 'testimonials', label: 'Testimonials', core: false, kind: 'simple', defaultColumn: 'right' },
-  { type: 'volunteer', label: 'Volunteer Experience', core: false, kind: 'timeline', defaultColumn: 'left' },
+  { type: 'awards', label: 'Awards', core: false, kind: 'simple', defaultColumn: 'right', hint: 'Honors, employee awards, scholarships' },
+  { type: 'causes', label: 'Causes', core: false, kind: 'tags', defaultColumn: 'right', hint: 'Causes and communities you care about' },
+  { type: 'certificates', label: 'Certificates', core: false, kind: 'simple', defaultColumn: 'right', hint: 'Licenses and certifications (e.g. state insurance license)' },
+  { type: 'cited-publications', label: 'Cited Publications', core: false, kind: 'simple', defaultColumn: 'left', hint: 'Publications with full citations' },
+  { type: 'conferences', label: 'Conferences & Courses', core: false, kind: 'simple', defaultColumn: 'right', hint: 'Courses, workshops and conferences you attended' },
+  { type: 'freelance', label: 'Freelance Projects', core: false, kind: 'timeline', defaultColumn: 'left', hint: 'Freelance or gig work for your own clients' },
+  { type: 'organizations', label: 'Organizations', core: false, kind: 'timeline', defaultColumn: 'right', hint: 'Clubs, associations and groups you belong to' },
+  { type: 'publications', label: 'Publications', core: false, kind: 'simple', defaultColumn: 'left', hint: 'Articles, papers or posts you wrote' },
+  { type: 'references', label: 'References', core: false, kind: 'references', defaultColumn: 'right', hint: 'People employers can contact about you' },
+  { type: 'soft-skills', label: 'Soft Skills', core: false, kind: 'skills', defaultColumn: 'right', hint: 'Communication, teamwork, problem solving…' },
+  { type: 'teaching', label: 'Teaching Experience', core: false, kind: 'timeline', defaultColumn: 'left', hint: 'Teaching, tutoring or training others' },
+  { type: 'technical-skills', label: 'Technical Skills', core: false, kind: 'skills', defaultColumn: 'right', hint: 'Software, programming and technical tools' },
+  { type: 'testimonials', label: 'Testimonials', core: false, kind: 'simple', defaultColumn: 'right', hint: 'Short quotes from managers, clients or customers' },
+  { type: 'volunteer', label: 'Volunteer Experience', core: false, kind: 'timeline', defaultColumn: 'left', hint: 'Unpaid or community work' },
 ];
 
 export const SECTION_MAP: Record<string, SectionMeta> = Object.fromEntries(
