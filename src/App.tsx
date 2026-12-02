@@ -710,10 +710,23 @@ export default function App() {
               onFocusRichElement={(el) => setFocusedRichEl(el)}
               onSaveSnippet={handleSaveSnippet}
               onOpenContactsModal={() => setContactsModalOpen(true)}
-              onOpenSections={() => setActiveSidebarTool('sections')}
             />
           </div>
         </div>
+
+        {activeDoc.type === 'resume' && (
+          <div className="no-print mx-auto mt-5 max-w-[816px]">
+            <button
+              type="button"
+              onClick={() => setActiveSidebarTool('sections')}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-teal-300 bg-white/70 px-4 py-3 text-[13px] font-semibold text-teal-800 transition-colors hover:border-teal-500 hover:bg-teal-50 cursor-pointer"
+            >
+              <span className="text-base leading-none">+</span>
+              Add a section
+              <span className="font-normal text-teal-700/80">— Projects, Achievements, Certificates, Volunteer, your own…</span>
+            </button>
+          </div>
+        )}
 
         <div className="no-print mx-auto mt-6 max-w-[816px] text-center text-xs text-slate-400">
           Auto-saved locally in your browser · Zero watermarks · Unlimited pages, documents &amp; AI tools · Open-source MIT License
