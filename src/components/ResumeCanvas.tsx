@@ -53,8 +53,6 @@ interface ResumeCanvasProps {
   onFocusRichElement?: (el: HTMLElement) => void;
   onSaveSnippet?: (sectionType: SectionType, entry: SectionEntry) => void;
   onOpenContactsModal?: () => void;
-  /** Opens the "Add or Remove Sections" panel (shown as a button under the last section). */
-  onOpenSections?: () => void;
   readOnly?: boolean;
 }
 
@@ -79,7 +77,6 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   onFocusRichElement,
   onSaveSnippet,
   onOpenContactsModal,
-  onOpenSections,
   readOnly = false,
 }) => {
   const [activeSection, setActiveSection] = useState<SectionType | null>(null);
@@ -119,15 +116,13 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   };
 
   const pageHeightPx = doc.layout.paperSize === 'a4' ? 1123 : 1056;
-  const addSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Track multi-page height so we can render subtle page-break indicators (hidden in print)
   useEffect(() => {
     if (readOnly || !articleRef.current) return;
     const el = articleRef.current;
     const measure = () => {
-      // Editor-only UI (the "Add a section" button) never prints, so it must not count toward pages.
-      const h = el.scrollHeight - (addSectionRef.current?.offsetHeight ?? 0);
+      const h = el.scrollHeight;
       setPageCount(Math.max(1, Math.ceil((h - 4) / pageHeightPx)));
     };
     measure();
@@ -285,6 +280,56 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       setDraggedSection(null);
       setDragOverSection(null);
     }
+  };
+
+  // Drop zone at the end of a column: lets a section be dragged into an empty column
+  // (sections themselves are the only other drop targets). Editor only, never printed.
+  const [dragOverColumn, setDragOverColumn] = useState<ColumnId | null>(null);
+  const renderColumnDropZone = (col: ColumnId, onDark = false) => {
+    if (readOnly || doc.layout.singleColumn) return null;
+    const list = col === 'left' ? doc.layout.leftSections : doc.layout.rightSections;
+    const dragging = !!draggedSection;
+    if (!dragging && list.length > 0) return null;
+    const over = dragOverColumn === col;
+    return (
+      <div
+        className={`no-print flex min-h-[64px] items-center justify-center rounded-xl border-2 border-dashed px-3 py-3 text-center text-[11px] font-medium transition-colors ${
+          over
+            ? 'border-teal-500 bg-teal-50 text-teal-800'
+            : onDark
+            ? 'border-white/30 text-white/70'
+            : 'border-slate-300 text-slate-400'
+        }`}
+        onDragOver={(e) => {
+          if (!draggedSection) return;
+          e.preventDefault();
+          if (dragOverColumn !== col) setDragOverColumn(col);
+        }}
+        onDragLeave={() => dragOverColumn === col && setDragOverColumn(null)}
+        onDrop={(e) => {
+          if (!draggedSection) return;
+          e.preventDefault();
+          const { sectionType: srcSec } = draggedSection;
+          onChangeDoc((prev) => {
+            const left = prev.layout.leftSections.filter((x) => x !== srcSec);
+            const right = prev.layout.rightSections.filter((x) => x !== srcSec);
+            (col === 'left' ? left : right).push(srcSec);
+            return {
+              ...prev,
+              updatedAt: new Date().toISOString(),
+              layout: { ...prev.layout, leftSections: left, rightSections: right },
+            };
+          });
+          setDraggedSection(null);
+          setDragOverSection(null);
+          setDragOverColumn(null);
+        }}
+      >
+        {dragging
+          ? `Drop here to move it to the ${col} column`
+          : `Empty ${col} column — drag a section here with its ⠿ handle, or use the ⇄ button`}
+      </div>
+    );
   };
 
   const moveSection = (col: ColumnId, sectionType: SectionType, dir: -1 | 1) => {
@@ -1746,6 +1791,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
               onDragEnd={() => {
                 setDraggedSection(null);
                 setDragOverSection(null);
+                setDragOverColumn(null);
               }}
               className="flex items-center rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-teal-700 cursor-grab active:cursor-grabbing"
             >
@@ -1792,7 +1838,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             {!doc.layout.singleColumn && (
               <button
                 type="button"
-                title="Move to other column"
+                title={col === 'left' ? 'Move to right column' : 'Move to left column'}
                 onClick={() => swapSectionColumn(col, sectionType)}
                 className="rounded p-1 text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
@@ -2143,6 +2189,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           {doc.layout.leftSections.map((sec, i) =>
             renderSectionBlock('left', sec, i, doc.layout.leftSections.length)
           )}
+          {renderColumnDropZone('left')}
         </div>
 
         <div
@@ -2161,6 +2208,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           {doc.layout.rightSections.map((sec, i) =>
             renderSectionBlock('right', sec, i, doc.layout.rightSections.length)
           )}
+          {renderColumnDropZone('right')}
         </div>
       </div>
     );
@@ -2191,6 +2239,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             {doc.layout.leftSections.map((sec, i) =>
               renderSectionBlock('left', sec, i, doc.layout.leftSections.length, true)
             )}
+            {renderColumnDropZone('left', true)}
           </aside>
 
           {/* White Main Column with Header + 2x2 Contact Grid */}
@@ -2210,6 +2259,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             {doc.layout.rightSections.map((sec, i) =>
               renderSectionBlock('right', sec, i, doc.layout.rightSections.length, false)
             )}
+            {renderColumnDropZone('right')}
           </div>
         </div>
       );
@@ -2238,6 +2288,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             {doc.layout.leftSections.map((sec, i) =>
               renderSectionBlock('left', sec, i, doc.layout.leftSections.length, false)
             )}
+            {renderColumnDropZone('left')}
           </aside>
 
           {/* Right 67% Main Column: Deep-Colored Banner Box at Top -> Sections */}
@@ -2261,6 +2312,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
               {doc.layout.rightSections.map((sec, i) =>
                 renderSectionBlock('right', sec, i, doc.layout.rightSections.length, false)
               )}
+              {renderColumnDropZone('right')}
             </div>
           </div>
         </div>
@@ -2904,21 +2956,6 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           {renderHeader()}
           {renderStandardBody()}
         </>
-      )}
-
-      {/* Discoverable "add a section" entry point (editor only, never printed) */}
-      {!readOnly && onOpenSections && (
-        <div ref={addSectionRef} className="no-print" style={{ padding: '6px var(--d-page-margin) 18px' }}>
-          <button
-            type="button"
-            onClick={onOpenSections}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-teal-300 bg-teal-50/50 px-4 py-3 text-[13px] font-semibold text-teal-800 transition-colors hover:border-teal-500 hover:bg-teal-50 cursor-pointer"
-          >
-            <span className="text-base leading-none">+</span>
-            Add a section
-            <span className="font-normal text-teal-700/80">— Projects, Achievements, Certificates, Volunteer, your own…</span>
-          </button>
-        </div>
       )}
 
       {/* Multi-Page Visual Break Guides (for unlimited pages; hidden in PDF print) */}
