@@ -710,6 +710,7 @@ export default function App() {
               onFocusRichElement={(el) => setFocusedRichEl(el)}
               onSaveSnippet={handleSaveSnippet}
               onOpenContactsModal={() => setContactsModalOpen(true)}
+              onOpenSections={() => setActiveSidebarTool('sections')}
             />
           </div>
         </div>
