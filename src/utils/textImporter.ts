@@ -40,7 +40,7 @@ const HEADINGS: Array<[Bucket, string[]]> = [
   ['projects', ['projects', 'selected projects', 'key projects', 'personal projects', 'academic projects', 'portfolio']],
   ['achievements', ['achievements', 'key achievements', 'accomplishments', 'highlights']],
   ['awards', ['awards', 'honors', 'honours', 'awards and honors', 'awards & honors', 'honors and awards', 'honors & awards', 'recognition']],
-  ['certificates', ['certifications', 'certificates', 'certification', 'licenses', 'licenses and certifications', 'licenses & certifications', 'certifications and licenses', 'certifications & licenses', 'credentials', 'courses and certifications']],
+  ['certificates', ['certifications', 'certificates', 'certification', 'licenses', 'license', 'licensure', 'license & certifications', 'licenses and certifications', 'licenses & certifications', 'certifications and licenses', 'certifications & licenses', 'credentials', 'courses and certifications']],
   ['languages', ['languages', 'language skills', 'spoken languages']],
   ['interests', ['interests', 'hobbies', 'hobbies and interests', 'hobbies & interests', 'personal interests', 'activities']],
   ['volunteer', ['volunteer', 'volunteering', 'volunteer experience', 'volunteer work', 'community involvement', 'community service']],
@@ -71,6 +71,9 @@ const PRESENT = '(?:present|current|now|today|ongoing)';
 const RANGE_RE = new RegExp(`(${DATE_TOKEN})\\s*(?:-|–|—|to|until|through|~)\\s*(${DATE_TOKEN}|${PRESENT})`, 'i');
 const SINGLE_DATE_RE = new RegExp(`(?:^|[\\s(|,])(${DATE_TOKEN}|expected\\s+${DATE_TOKEN})(?=$|[\\s)|,.])`, 'i');
 const LOCATION_RE = /^(?:remote|hybrid|on-?site|[A-Z][a-zA-Z.'-]+(?: [A-Z][a-zA-Z.'-]+){0,2},\s*(?:[A-Z]{2,3}|[A-Z][a-z]+(?: [A-Z][a-z]+)?)(?:,\s*(?:USA|US|U\.S\.A?\.?|United States|Canada|UK|United Kingdom))?)(?:\s*\((?:remote|hybrid|on-?site)\))?$/;
+const US_STATES = 'Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming';
+/** A header location given as just a state or country, e.g. "Texas (Remote)" or "Canada". */
+const REGION_ONLY_RE = new RegExp(`^(?:${US_STATES}|USA|United States|Canada|United Kingdom|UK)(?:,\\s*(?:USA|US))?(?:\\s*\\((?:remote|hybrid|on-?site)\\))?$`, 'i');
 const DEGREE_RE = /bachelor|master|b\.?s\.?\b|b\.?a\.?\b|m\.?s\.?\b|m\.?b\.?a|ph\.?d|associate|diploma|degree|ged\b/i;
 
 function normalizeHeading(line: string): string {
@@ -95,7 +98,18 @@ function detectHeading(line: string): Bucket | null {
   if (line.length > 48 || BULLET_RE.test(line)) return null;
   const norm = normalizeHeading(line.replace(/[:|]+\s*$/, ''));
   if (!norm || norm.split(' ').length > 6) return null;
-  return HEADING_LOOKUP.get(norm) ?? HEADING_LOOKUP.get(norm.replace(/ & /g, ' and ')) ?? null;
+  const direct = HEADING_LOOKUP.get(norm) ?? HEADING_LOOKUP.get(norm.replace(/ & /g, ' and '));
+  if (direct) return direct;
+  // Combined headings such as "License & Education" or "Education and Certifications":
+  // when every part is a known heading, use them (education wins so entries keep dates).
+  const parts = norm.split(/ & | and /).map((x) => x.trim()).filter(Boolean);
+  if (parts.length > 1) {
+    const lookup = (x: string) => HEADING_LOOKUP.get(x) ?? HEADING_LOOKUP.get(x.replace(/s$/, '')) ?? HEADING_LOOKUP.get(`${x}s`);
+    const buckets = parts.map(lookup);
+    if (buckets.includes('education')) return 'education';
+    if (buckets.every(Boolean)) return buckets[0] as Bucket;
+  }
+  return null;
 }
 
 function toYearMonth(raw: string): string {
@@ -185,7 +199,8 @@ function splitList(lines: string[]): string[] {
       const body = l.replace(BULLET_RE, '');
       // "Languages: Python, Go" → keep the items, drop the category label
       const withoutLabel = /^[^,:]{2,30}:\s+\S/.test(body) ? body.replace(/^[^:]+:\s*/, '') : body;
-      return withoutLabel.split(/\s*[,;•|·▪●]\s*|\s{2,}|\t/);
+      // Split on separators, but not on commas inside parentheses: "Networking (IP, DNS, DHCP)".
+      return withoutLabel.split(/\s*[,;•|·▪●]\s*(?![^()]*\))|\s{2,}|\t/);
     })
     .map((s) => cleanup(s.replace(/^and\s+/i, '')))
     .filter((s) => s.length > 1 && s.length <= 70);
@@ -263,7 +278,8 @@ function parseTimeline(lines: string[], bucket: Bucket): SectionEntry[] {
     }
 
     const { rest, start: s, end: e } = takeDates(text);
-    const parts = splitParts(rest, bucket === 'education');
+    const eduRow = bucket === 'education' && (DEGREE_RE.test(rest) || /universit|college|school|institut|academy/i.test(rest) || isLocation(rest.split(',').slice(-2).join(',').trim()));
+    const parts = splitParts(rest, eduRow);
     const location = parts.find(isLocation);
     const named = parts.filter((p) => p !== location);
 
@@ -311,8 +327,9 @@ function parseTimeline(lines: string[], bucket: Bucket): SectionEntry[] {
         headerLines++;
         continue;
       }
-      // Nothing to fill in: it is body text, not part of the entry header.
-      if (text.length > 25) {
+      // Nothing to fill in: it is body text, not part of the entry header
+      // (unless dates follow within two lines — then it is the next entry's title).
+      if (text.length > 25 && !startsEntry(li)) {
         c.bullets!.push(text);
         continue;
       }
@@ -327,7 +344,7 @@ function parseTimeline(lines: string[], bucket: Bucket): SectionEntry[] {
     // A new entry's first line: split only on strong separators, so
     // "Charge Nurse, Emergency Department" stays one job title.
     const titleParts =
-      bucket === 'education'
+      eduRow
         ? named
         : rest.split(/\s+\|\s+|\s+[–—]\s+|\s+-\s+|\t+|\s{3,}|\s+at\s+/).map(cleanup).filter((p) => p && p !== location);
     start(titleParts[0] || rest || text);
@@ -537,7 +554,7 @@ export function parseRawResumeText(rawText: string, baseDoc: ResumeDocument): Re
         continue;
       }
       URL_RE.lastIndex = 0;
-      if (!location && isLocation(piece) && !/^(remote|hybrid)$/i.test(piece)) {
+      if (!location && (isLocation(piece) || REGION_ONLY_RE.test(piece)) && !/^(remote|hybrid)$/i.test(piece)) {
         location = piece;
         continue;
       }

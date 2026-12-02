@@ -196,10 +196,23 @@ function reflowColumn(lines: ColLine[], isHeading: (t: string) => boolean): stri
     paras.push({ line, text: line.text, merged: false, last: line });
   }
 
-  return paras.map((p) => {
+  return paras.map((p, i) => {
     const indent = p.line.x - baseX;
     const bodyLike = p.merged || p.text.length > 40;
+    // An entry title is followed by a short line at the same indent (company / school),
+    // e.g. "Software Engineering Summer Apprenticeship" → "Infosys". Bullets are not.
+    const next = paras[i + 1];
+    const titleLike =
+      !p.merged &&
+      !/[.;:]$/.test(p.text) &&
+      !!next &&
+      !next.merged &&
+      Math.abs(next.line.x - p.line.x) < 3 &&
+      next.text.length <= 40 &&
+      !BULLET_START.test(next.text) &&
+      !isHeading(next.text);
     if (
+      !titleLike &&
       indent > 4 &&
       indent < 40 &&
       bodyLike &&
