@@ -1,5 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Columns2, Contact, ImageOff, Image as ImageIcon, Minus, Plus, RotateCcw } from 'lucide-react';
+import {
+  BarChart3,
+  Columns2,
+  Contact,
+  ImageOff,
+  Image as ImageIcon,
+  Minus,
+  Plus,
+  RotateCcw,
+  Sparkles,
+} from 'lucide-react';
 import { createBlankDocument, createDefaultDocument, createEmptyEntry, createId, isPristineSample } from './data/defaultDocument';
 import { RoleExamplePreset } from './data/roleExamples';
 import {
@@ -17,16 +27,24 @@ import { ResumeCanvas } from './components/ResumeCanvas';
 import { FloatingRichToolbar } from './components/FloatingRichToolbar';
 import { ContactsModal } from './components/ContactsModal';
 import { JobTrackerModal } from './components/JobTrackerModal';
+import { AssistantPanel } from './components/assistant/AssistantPanel';
+import { AdminGate } from './admin/AdminGate';
+import { AdminDashboard } from './admin/AdminDashboard';
+import { initAnalytics, trackAnalyticsEvent } from './analytics/tracker';
+import { AnalyticsEventName } from './analytics/types';
 import { generateTailoredCoverLetter } from './utils/careerToolkit';
 import { exportPlainText, exportWordDocument } from './utils/exporters';
 import { analyzeJobMatch } from './utils/jobMatcher';
 import { HomePage, StartOptions } from './components/HomePage';
 import { TEMPLATES } from './data/presets';
 
-type AppRoute = 'home' | 'editor';
+type AppRoute = 'home' | 'editor' | 'admin';
 
 function getRouteFromLocation(): AppRoute {
   if (typeof window === 'undefined') return 'home';
+  if (window.location.pathname.startsWith('/admin') || window.location.hash.startsWith('#/admin')) {
+    return 'admin';
+  }
   return window.location.pathname.startsWith('/editor') ? 'editor' : 'home';
 }
 
@@ -97,6 +115,8 @@ export default function App() {
   const [focusedRichEl, setFocusedRichEl] = useState<HTMLElement | null>(null);
   const [contactsModalOpen, setContactsModalOpen] = useState(false);
   const [jobTrackerOpen, setJobTrackerOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [canvasFlash, setCanvasFlash] = useState(false);
   const [zoomMode, setZoomMode] = useState<'auto' | number>('auto');
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
@@ -107,16 +127,31 @@ export default function App() {
 
   const navigate = useCallback((next: AppRoute) => {
     setRoute(next);
-    const path = next === 'editor' ? '/editor' : '/';
-    if (window.location.pathname !== path) window.history.pushState({}, '', path);
+    const path = next === 'editor' ? '/editor' : next === 'admin' ? '/admin' : '/';
+    if (window.location.pathname !== path || window.location.hash) {
+      window.history.pushState({}, '', path);
+    }
+    if (next !== 'admin') {
+      trackAnalyticsEvent('page_view');
+    }
     window.scrollTo({ top: 0 });
   }, []);
 
   useEffect(() => {
     const onPop = () => setRoute(getRouteFromLocation());
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener('hashchange', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('hashchange', onPop);
+    };
   }, []);
+
+  useEffect(() => {
+    if (route !== 'admin') {
+      initAnalytics();
+    }
+  }, [route]);
 
   useEffect(() => {
     if (route === 'home') document.title = 'Fresumey — Free Resume Builder, No Paywall';
@@ -129,7 +164,8 @@ export default function App() {
   }, []);
 
   const docWidthPx = activeDoc.layout.paperSize === 'a4' ? 794 : 816;
-  const availableWidth = Math.max(320, viewportWidth - 130);
+  const assistantDockOffset = assistantOpen && viewportWidth >= 1280 ? 396 : 0;
+  const availableWidth = Math.max(320, viewportWidth - 130 - assistantDockOffset);
   const autoScale = Math.min(1, Number((availableWidth / docWidthPx).toFixed(3)));
   const effectiveScale = zoomMode === 'auto' ? autoScale : zoomMode;
 
@@ -171,6 +207,9 @@ export default function App() {
         const current = prevDocs.find((d) => d.id === activeDocId) || prevDocs[0];
         const next = updater(current);
         if (next === current) return prevDocs;
+        if (next.templateId !== current.templateId) {
+          trackAnalyticsEvent('template_changed', { templateId: next.templateId });
+        }
         setHistoryPast((past) => [...past.slice(-39), current]);
         setHistoryFuture([]);
         return prevDocs.map((d) => (d.id === current.id ? next : d));
@@ -207,6 +246,16 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        navigate(route === 'admin' ? 'editor' : 'admin');
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && route === 'editor') {
+        e.preventDefault();
+        setAssistantOpen((v) => !v);
+        return;
+      }
       const isEditable =
         document.activeElement?.getAttribute('contenteditable') === 'true' ||
         document.activeElement?.tagName === 'INPUT' ||
@@ -223,7 +272,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo, route]);
+  }, [handleUndo, handleRedo, route, navigate]);
 
   const handleCreateDoc = (
     type: DocumentType,
@@ -377,16 +426,19 @@ export default function App() {
     a.download = `${activeDoc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'fresumey'}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    trackAnalyticsEvent('export_json', { format: 'json' });
     notify('Exported JSON backup');
   };
 
   const handleExportWord = () => {
     exportWordDocument(activeDoc);
+    trackAnalyticsEvent('export_word', { format: 'doc' });
     notify('Exported Word document (.doc)');
   };
 
   const handleExportPlainText = () => {
     exportPlainText(activeDoc);
+    trackAnalyticsEvent('export_text', { format: 'txt' });
     notify('Exported ATS plain text (.txt)');
   };
 
@@ -394,6 +446,7 @@ export default function App() {
     setActiveTopPanel(null);
     setActiveSidebarTool(null);
     setFocusedRichEl(null);
+    trackAnalyticsEvent('export_pdf', { format: 'pdf' });
     const prevTitle = document.title;
     document.title = activeDoc.title || 'Fresumey';
     window.setTimeout(() => {
@@ -439,6 +492,19 @@ export default function App() {
     navigate('editor');
   };
 
+  const handleHighlightEntry = useCallback((_entryId: string) => {
+    setCanvasFlash(true);
+    window.setTimeout(() => setCanvasFlash(false), 1200);
+  }, []);
+
+  if (route === 'admin') {
+    return (
+      <AdminGate onBackToEditor={() => navigate('editor')}>
+        <AdminDashboard onBackToEditor={() => navigate('editor')} />
+      </AdminGate>
+    );
+  }
+
   if (route === 'home') {
     return (
       <HomePage
@@ -467,6 +533,8 @@ export default function App() {
           setActiveSidebarTool(null);
           setJobTrackerOpen(true);
         }}
+        assistantOpen={assistantOpen}
+        onToggleAssistant={() => setAssistantOpen((v) => !v)}
         canUndo={historyPast.length > 0}
         canRedo={historyFuture.length > 0}
         onUndo={handleUndo}
@@ -505,6 +573,7 @@ export default function App() {
         onImportJsonDoc={(imported) => {
           setDocuments((prev) => [imported, ...prev]);
           setActiveDocId(imported.id);
+          trackAnalyticsEvent('resume_imported', { format: 'json' });
         }}
         onCreateFromExample={handleCreateFromExample}
         onSwitchToCoverLetter={(customCl, customTitle) =>
@@ -548,7 +617,11 @@ export default function App() {
       />
 
       {/* Workspace Canvas Area */}
-      <main className="print-canvas-wrapper pb-20 pl-20 pr-4 pt-5 sm:pl-24">
+      <main
+        className={`print-canvas-wrapper pb-20 pl-20 pr-4 pt-5 transition-all sm:pl-24 ${
+          assistantOpen ? 'xl:pr-[404px]' : ''
+        }`}
+      >
         <div
           className="no-print mx-auto mb-4 flex flex-wrap items-center justify-between gap-2.5"
           style={{ maxWidth: `${Math.round(docWidthPx * effectiveScale)}px` }}
@@ -697,7 +770,9 @@ export default function App() {
           }}
         >
           <div
-            className="print-scale-reset"
+            className={`print-scale-reset rounded-sm transition-shadow duration-300 ${
+              canvasFlash ? 'ring-4 ring-teal-400/70' : ''
+            }`}
             style={{
               width: `${docWidthPx}px`,
               transform: effectiveScale === 1 ? undefined : `scale(${effectiveScale})`,
@@ -728,13 +803,48 @@ export default function App() {
           </div>
         )}
 
-        <div className="no-print mx-auto mt-6 max-w-[816px] text-center text-xs text-slate-400">
-          Auto-saved locally in your browser · Zero watermarks · Unlimited pages, documents &amp; AI tools · Open-source MIT License
+        <div className="no-print mx-auto mt-6 flex max-w-[816px] flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-xs text-slate-400">
+          <span>
+            Auto-saved locally in your browser · Zero watermarks · Unlimited pages, documents &amp; AI tools · Open-source MIT License
+          </span>
+          <button
+            type="button"
+            onClick={() => navigate('admin')}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 cursor-pointer"
+            title="Private Admin Analytics (Ctrl+Shift+A)"
+          >
+            <BarChart3 className="h-3 w-3" />
+            Admin
+          </button>
         </div>
       </main>
 
+      {/* Integrated AI Resume Assistant Panel */}
+      <AssistantPanel
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+        doc={activeDoc}
+        onChangeDoc={updateActiveDoc}
+        onHighlightEntry={handleHighlightEntry}
+        onTrackEvent={(name, meta) => trackAnalyticsEvent(name as AnalyticsEventName, meta)}
+        onNotify={notify}
+      />
+
+      {/* Floating AI Assistant Launcher when closed */}
+      {!assistantOpen && (
+        <button
+          type="button"
+          onClick={() => setAssistantOpen(true)}
+          title="Open AI Resume Assistant (Ctrl+K)"
+          className="no-print fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition hover:bg-teal-700 hover:shadow-xl cursor-pointer"
+        >
+          <Sparkles className="h-4 w-4" />
+          <span>AI Resume Assistant</span>
+        </button>
+      )}
+
       {toast && (
-        <div className="no-print fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-xl">
+        <div className="no-print fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-xl">
           {toast}
         </div>
       )}

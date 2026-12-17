@@ -14,6 +14,7 @@ import {
   Plus,
   Redo2,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Type,
   Undo2,
@@ -30,6 +31,8 @@ interface TopToolbarProps {
   activePanel: ActiveTopPanel;
   onTogglePanel: (panel: ActiveTopPanel) => void;
   onOpenJobTracker: () => void;
+  assistantOpen: boolean;
+  onToggleAssistant: () => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -52,6 +55,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   activePanel,
   onTogglePanel,
   onOpenJobTracker,
+  assistantOpen,
+  onToggleAssistant,
   canUndo,
   canRedo,
   onUndo,
@@ -247,6 +252,20 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
         {/* Right: Job Tracker + Multi-Format Export + Download PDF */}
         <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleAssistant}
+            title="AI Resume Assistant (Ctrl+K)"
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              assistantOpen
+                ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
+                : 'border-teal-200 bg-teal-50/70 text-teal-800 hover:border-teal-400 hover:bg-teal-100/70'
+            }`}
+          >
+            <Sparkles className={`h-3.5 w-3.5 ${assistantOpen ? 'text-white' : 'text-teal-600'}`} />
+            <span className="hidden xl:inline">AI Assistant</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenJobTracker}

@@ -19,7 +19,7 @@ export interface RewriteProposal {
 export const DEFAULT_AI_CONFIG: AiProviderConfig = {
   provider: 'local',
   apiKey: '',
-  model: 'claude-sonnet-4-5-20250929',
+  model: 'claude-sonnet-5-5',
   baseUrl: 'http://localhost:11434',
 };
 
@@ -167,7 +167,23 @@ function buildLocalRewriteProposals(
   return proposals.slice(0, 10);
 }
 
-async function callByokLlm(config: AiProviderConfig, prompt: string): Promise<string> {
+export interface LlmChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface LlmChatRequest {
+  system: string;
+  messages: LlmChatMessage[];
+  jsonMode?: boolean;
+  maxTokens?: number;
+  temperature?: number;
+}
+
+export async function callLlmChat(config: AiProviderConfig, req: LlmChatRequest): Promise<string> {
+  const maxTokens = req.maxTokens ?? 2000;
+  const temperature = req.temperature ?? 0.35;
+
   if (config.provider === 'anthropic') {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -178,9 +194,11 @@ async function callByokLlm(config: AiProviderConfig, prompt: string): Promise<st
         'anthropic-dangerous-direct-browser-access': 'true',
       },
       body: JSON.stringify({
-        model: config.model || 'claude-sonnet-4-5-20250929',
-        max_tokens: 1800,
-        messages: [{ role: 'user', content: prompt }],
+        model: config.model || 'claude-sonnet-5-5',
+        max_tokens: maxTokens,
+        temperature,
+        system: req.system,
+        messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
       }),
     });
     if (!res.ok) throw new Error(`Anthropic API error (${res.status})`);
@@ -189,17 +207,25 @@ async function callByokLlm(config: AiProviderConfig, prompt: string): Promise<st
   }
 
   if (config.provider === 'openai') {
+    const body: Record<string, unknown> = {
+      model: config.model || 'gpt-4o-mini',
+      messages: [
+        { role: 'system', content: req.system },
+        ...req.messages.map((m) => ({ role: m.role, content: m.content })),
+      ],
+      temperature,
+      max_tokens: maxTokens,
+    };
+    if (req.jsonMode) {
+      body.response_format = { type: 'json_object' };
+    }
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${config.apiKey}`,
       },
-      body: JSON.stringify({
-        model: config.model || 'gpt-4o-mini',
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.35,
-      }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`OpenAI API error (${res.status})`);
     const data = await res.json();
@@ -208,13 +234,26 @@ async function callByokLlm(config: AiProviderConfig, prompt: string): Promise<st
 
   if (config.provider === 'gemini') {
     const model = config.model || 'gemini-2.5-flash';
+    const contents = req.messages.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+    const generationConfig: Record<string, unknown> = {
+      temperature,
+      maxOutputTokens: maxTokens,
+    };
+    if (req.jsonMode) {
+      generationConfig.responseMimeType = 'application/json';
+    }
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
+          systemInstruction: { parts: [{ text: req.system }] },
+          contents,
+          generationConfig,
         }),
       }
     );
@@ -225,21 +264,34 @@ async function callByokLlm(config: AiProviderConfig, prompt: string): Promise<st
 
   if (config.provider === 'ollama') {
     const base = (config.baseUrl || 'http://localhost:11434').replace(/\/$/, '');
-    const res = await fetch(`${base}/api/generate`, {
+    const res = await fetch(`${base}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: config.model || 'llama3.2',
-        prompt,
+        messages: [
+          { role: 'system', content: req.system },
+          ...req.messages.map((m) => ({ role: m.role, content: m.content })),
+        ],
+        format: req.jsonMode ? 'json' : undefined,
         stream: false,
       }),
     });
     if (!res.ok) throw new Error(`Ollama API error (${res.status})`);
     const data = await res.json();
-    return data.response || '';
+    return data.message?.content || data.response || '';
   }
 
   throw new Error('No external AI provider configured');
+}
+
+async function callByokLlm(config: AiProviderConfig, prompt: string): Promise<string> {
+  return callLlmChat(config, {
+    system: 'You are a certified professional resume writer. Follow instructions precisely.',
+    messages: [{ role: 'user', content: prompt }],
+    maxTokens: 1800,
+    temperature: 0.35,
+  });
 }
 
 /**

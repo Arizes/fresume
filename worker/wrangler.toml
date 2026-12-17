@@ -1,0 +1,10 @@
+name = "fresume-analytics-collector"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# Create D1 DB with: wrangler d1 create fresume-analytics
+# Apply schema with: wrangler d1 execute fresume-analytics --file=schema.sql
+[[d1_databases]]
+binding = "DB"
+database_name = "fresume-analytics"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
