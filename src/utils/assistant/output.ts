@@ -69,7 +69,9 @@ function salvageOps(block: string): unknown[] | null {
 
 export function parseAssistantOutput(raw: string): ParsedOutput {
   const start = findUpdateStart(raw);
-  const reply = visibleReply(raw).trim();
+  // Now and then the model carries on talking after the update.
+  const after = raw.match(/<\\?\/resume_update>([^]*)$/)?.[1].trim();
+  const reply = [visibleReply(raw).trim(), after].filter(Boolean).join('\n\n');
   if (start < 0) return { reply, ops: [], chips: [], damaged: false };
 
   const block = raw.slice(start);
@@ -79,7 +81,7 @@ export function parseAssistantOutput(raw: string): ParsedOutput {
     const parsed = JSON.parse(block.slice(from, to + 1)) as Record<string, unknown>;
     const chips = Array.isArray(parsed.chips)
       ? parsed.chips
-          .filter((c): c is string => typeof c === 'string' && c.trim().length > 0 && c.length <= 60)
+          .filter((c): c is string => typeof c === 'string' && c.trim().length > 0 && c.length <= 60 && !c.trim().endsWith('?'))
           .slice(0, 3)
       : [];
     return { reply, ops: validateOps(parsed.ops), chips, damaged: false };

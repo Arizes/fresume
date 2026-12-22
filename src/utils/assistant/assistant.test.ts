@@ -3,6 +3,7 @@ import { createBlankDocument } from '../../data/defaultDocument';
 import { ResumeOp } from '../../types/assistant';
 import { SectionEntry } from '../../types/resume';
 import { blankDraftFrom, draftAsNewDocument, isBlankResume, missingDetails } from './draft';
+import { skippedEntries } from './engine';
 import { groundOps } from './grounding';
 import { parseAssistantOutput, visibleReply } from './output';
 import { applyOps, validateOps } from './protocol';
@@ -49,6 +50,30 @@ describe('reading the model output', () => {
 
   it('drops operations it does not know', () => {
     expect(validateOps([{ op: 'deleteEverything' }, null, 'x'])).toEqual([]);
+  });
+
+  it('understands renamed sections and missing wrappers', () => {
+    const ops = validateOps([
+      { op: 'upsertEntry', section: 'Work Experience', fields: { title: 'Cook' } },
+      { op: 'upsertEntry', section: 'experience', title: 'Porter', subtitle: 'Bistro', bullets: ['Carried trays'] },
+    ]);
+    expect(ops).toMatchObject([
+      { section: 'experience', fields: { title: 'Cook' } },
+      { section: 'experience', fields: { title: 'Porter', subtitle: 'Bistro' }, bullets: ['Carried trays'] },
+    ]);
+  });
+
+  it('keeps text after the update and drops questions offered as answers', () => {
+    const out = parseAssistantOutput('Added.\n<resume_update>{"ops":[],"chips":["What is your email?","Skip that"]}</resume_update>\nWhere is it?');
+    expect(out.reply).toBe('Added.\n\nWhere is it?');
+    expect(out.chips).toEqual(['Skip that']);
+  });
+
+  it('notices a summary that came without its job', () => {
+    const summary = { op: 'setHeader', fields: { summary: 'Cook at Bistro.' } } as ResumeOp;
+    expect(skippedEntries([summary], createBlankDocument())).toBe(true);
+    expect(skippedEntries([summary, job({ title: 'Cook' })], createBlankDocument())).toBe(false);
+    expect(skippedEntries([summary], applyOps(createBlankDocument(), [job({ title: 'Cook' })]).doc)).toBe(false);
   });
 
   it('ignores placeholders and empty names', () => {

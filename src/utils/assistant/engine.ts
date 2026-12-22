@@ -1,11 +1,11 @@
-import { AssistantTurn, ChatMessage, InterviewPhase } from '../../types/assistant';
+import { AssistantTurn, ChatMessage, InterviewPhase, ResumeOp } from '../../types/assistant';
 import { AiProviderConfig, ResumeDocument } from '../../types/resume';
 import { callLlmChat } from '../aiEngine';
 import { groundOps } from './grounding';
 import { runLocalAssistantTurn } from './localBrain';
 import { parseAssistantOutput, readSseData, visibleReply } from './output';
 import { ASSISTANT_LIMITS, AssistantRequestMessage, buildAssistantPrompt } from './prompt';
-import { serializeDocForLlm } from './protocol';
+import { isBlankEntry, serializeDocForLlm } from './protocol';
 
 export type AssistantErrorCode =
   | 'not_configured'
@@ -120,6 +120,18 @@ function sourceText(req: AssistantTurnRequest, resume: string): string {
   return [...req.history.filter((m) => m.role === 'user').map((m) => m.content), resume].join('\n');
 }
 
+/**
+ * A summary may only describe jobs or courses in the draft. When it arrives with none, the model
+ * forgot to add them, and asking once more fixes it.
+ */
+export function skippedEntries(ops: ResumeOp[], draft: ResumeDocument): boolean {
+  return (
+    ops.some((op) => op.op === 'setHeader' && op.fields.summary) &&
+    !ops.some((op) => op.op === 'upsertEntry') &&
+    Object.values(draft.sections).every((entries) => (entries || []).every(isBlankEntry))
+  );
+}
+
 export async function runAssistantTurn(req: AssistantTurnRequest): Promise<AssistantTurn> {
   const { draft, aiConfig, signal, onText } = req;
   const messages = toRequestMessages(req.history);
@@ -154,7 +166,16 @@ export async function runAssistantTurn(req: AssistantTurnRequest): Promise<Assis
     turn = fromRaw(raw);
   } else {
     try {
-      turn = fromRaw(await askHosted(resume, messages, signal, (raw) => onText(visibleReply(raw))));
+      const ask = async () =>
+        fromRaw(await askHosted(resume, messages, signal, (raw) => onText(visibleReply(raw))));
+      turn = await ask();
+      if (skippedEntries(turn.ops, draft)) {
+        const second = await ask().catch((err) => {
+          if (signal.aborted) throw err;
+          return turn;
+        });
+        if (!skippedEntries(second.ops, draft)) turn = second;
+      }
     } catch (err) {
       if (err instanceof AssistantError && (err.code === 'not_configured' || err.code === 'quota')) {
         turn = runBasicTurn(req, err.message);

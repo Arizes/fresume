@@ -50,13 +50,30 @@ function isValidSection(section: unknown): section is SectionType {
   return Boolean(SECTION_MAP[section]) || section.startsWith('custom-');
 }
 
+const SECTION_ALIASES: Record<string, SectionType> = {
+  work: 'experience', workexperience: 'experience', employment: 'experience', jobs: 'experience', job: 'experience',
+  language: 'languages', project: 'projects', certificate: 'certificates', certifications: 'certificates',
+  volunteering: 'volunteer', school: 'education', skill: 'skills',
+};
+
+/** Models sometimes rename a section or leave out the "fields" wrapper. Neither should lose a job. */
+function normalizeOp(raw: Record<string, unknown>): Record<string, unknown> {
+  const op = { ...raw };
+  if (typeof op.section === 'string' && !isValidSection(op.section)) {
+    const key = op.section.toLowerCase().replace(/[^a-z]/g, '');
+    op.section = SECTION_ALIASES[key] ?? (isValidSection(key) ? key : op.section);
+  }
+  if ((op.op === 'upsertEntry' || op.op === 'setHeader') && op.fields === undefined) op.fields = raw;
+  return op;
+}
+
 export function validateOps(rawOps: unknown): ResumeOp[] {
   if (!Array.isArray(rawOps)) return [];
   const valid: ResumeOp[] = [];
 
   for (const item of rawOps.slice(0, 40)) {
     if (!item || typeof item !== 'object') continue;
-    const op = item as Record<string, unknown>;
+    const op = normalizeOp(item as Record<string, unknown>);
 
     switch (op.op) {
       case 'setHeader': {
