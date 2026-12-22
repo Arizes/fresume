@@ -22,20 +22,20 @@ const KNOWN_SKILLS = [
 ];
 
 const WEAK_STARTERS: Array<[RegExp, string]> = [
-  [/^i\s+was\s+responsible\s+for\s+/i, 'Spearheaded '],
-  [/^responsible\s+for\s+/i, 'Spearheaded '],
-  [/^i\s+helped\s+(?:to\s+)?/i, 'Partnered to deliver '],
-  [/^helped\s+(?:to\s+)?/i, 'Partnered to deliver '],
-  [/^i\s+worked\s+on\s+/i, 'Engineered '],
-  [/^worked\s+on\s+/i, 'Engineered '],
-  [/^i\s+built\s+/i, 'Architected and built '],
+  [/^i\s+was\s+responsible\s+for\s+/i, 'Handled '],
+  [/^responsible\s+for\s+/i, 'Handled '],
+  [/^i\s+helped\s+(?:to\s+)?/i, 'Helped to '],
+  [/^helped\s+(?:to\s+)?/i, 'Helped to '],
+  [/^i\s+worked\s+on\s+/i, 'Worked on '],
+  [/^worked\s+on\s+/i, 'Worked on '],
+  [/^i\s+built\s+/i, 'Built '],
   [/^i\s+created\s+/i, 'Designed and launched '],
   [/^i\s+managed\s+/i, 'Directed '],
   [/^i\s+led\s+/i, 'Led '],
   [/^i\s+improved\s+/i, 'Accelerated '],
   [/^i\s+reduced\s+/i, 'Reduced '],
   [/^i\s+increased\s+/i, 'Increased '],
-  [/^assisted\s+(?:with|in)\s+/i, 'Delivered '],
+  [/^assisted\s+(?:with|in)\s+/i, 'Assisted with '],
 ];
 
 const MONTH_MAP: Record<string, string> = {
@@ -77,7 +77,7 @@ function parseDateToken(token: string): string | undefined {
     return `${mYear[2]}-${MONTH_MAP[mYear[1]]}`;
   }
   const justYear = t.match(/^(\d{4})$/);
-  if (justYear) return `${justYear[1]}-01`;
+  if (justYear) return justYear[1];
   return undefined;
 }
 
@@ -97,7 +97,7 @@ function extractDateRange(text: string): { startDate?: string; endDate?: string 
   }
   const singleYear = text.match(/\b(20\d{2}|19\d{2})\b/);
   if (singleYear) {
-    return { startDate: `${singleYear[1]}-01`, endDate: `${singleYear[1]}-12` };
+    return { endDate: singleYear[1] };
   }
   return {};
 }
@@ -144,20 +144,14 @@ function detectNextGap(doc: ResumeDocument): InterviewPhase {
 }
 
 function generateAutoSummary(doc: ResumeDocument, goalHint?: string): string {
-  const role = doc.targetJobTitle || stripHtmlClean(doc.header.title) || 'Results-driven Professional';
+  const role = doc.targetJobTitle || stripHtmlClean(doc.header.title) || 'Professional';
   const topSkills = (doc.sections.skills || [])
     .slice(0, 4)
     .map((s) => stripHtmlClean(s.title))
     .filter(Boolean);
-  const expCount = (doc.sections.experience || []).length;
-  const skillClause =
-    topSkills.length > 0 ? ` specializing in ${topSkills.join(', ')}` : '';
-  const scopeClause =
-    expCount >= 2
-      ? ' Proven track record of delivering high-impact initiatives across cross-functional teams.'
-      : ' Focused on shipping clean, measurable work and solving high-value customer problems.';
+  const skillClause = topSkills.length > 0 ? ` with skills in ${topSkills.join(', ')}` : '';
   const goalClause = goalHint ? ` ${goalHint.trim().replace(/\.$/, '')}.` : '';
-  return `${role}${skillClause}.${scopeClause}${goalClause}`.trim();
+  return `${role}${skillClause}.${goalClause}`.trim();
 }
 
 export function runLocalAssistantTurn(
@@ -178,13 +172,10 @@ export function runLocalAssistantTurn(
       ops: [],
       followUps: ['What role or industry are you aiming for next?'],
       chips: [
-        'Alex Chen, Seattle WA, Senior Frontend Engineer',
-        'Maya Patel, Austin TX, Product Manager',
-        "I'm a recent CS graduate",
+        'Skip to experience',
       ],
       phase: 'basics',
       source: 'local',
-      providerLabel: 'Local Assistant (Offline · $0)',
     };
   }
 
@@ -207,7 +198,6 @@ export function runLocalAssistantTurn(
       ],
       phase: 'refine',
       source: 'local',
-      providerLabel: 'Local Assistant (Offline · $0)',
     };
   }
 
@@ -220,7 +210,6 @@ export function runLocalAssistantTurn(
       chips: ['Recommend a template', 'Rewrite my summary'],
       phase: 'target',
       source: 'local',
-      providerLabel: 'Local Assistant (Offline · $0)',
     };
   }
 
@@ -240,13 +229,12 @@ export function runLocalAssistantTurn(
       reason: `${explicitTemplate.name} (${explicitTemplate.category}) — ${explicitTemplate.description}`,
     });
     return {
-      reply: `I staged a switch to the **${explicitTemplate.name}** template (${explicitTemplate.category}). Click **Apply** below to preview it live — you can undo anytime.`,
+      reply: `I switched your draft to the **${explicitTemplate.name}** template (${explicitTemplate.category}). It shows in your draft below.`,
       ops,
       followUps: ['Want to adjust your summary or add another section after switching?'],
       chips: ['Recommend 3 templates', 'Rewrite my summary', 'Review my resume'],
       phase: 'template',
       source: 'local',
-      providerLabel: 'Local Assistant (Offline · $0)',
     };
   }
 
@@ -254,14 +242,13 @@ export function runLocalAssistantTurn(
     const recs = recommendTemplatesForDoc(doc, msg);
     return {
       reply:
-        'Based on your target role and content density, here are the **3 best-fit templates** from Fresume. Click any card below to preview it live on your canvas:',
+        'Based on your target role and content density, here are the **3 best-fit templates**. Pick one under your draft.',
       ops: [],
       templateRecommendations: recs,
       followUps: ['Want me to tailor your summary or bullets to match the template style?'],
       chips: ['Rewrite my summary', 'Strengthen my bullets', 'Review my resume'],
       phase: 'template',
       source: 'local',
-      providerLabel: 'Local Assistant (Offline · $0)',
     };
   }
 
@@ -271,13 +258,12 @@ export function runLocalAssistantTurn(
     ops.push({ op: 'setHeader', fields: { summary: newSummary } });
     return {
       reply:
-        'I updated your **Professional Summary** to lead with your target role, core skills, and measurable impact positioning. Check the live canvas on the left!',
+        'I updated your **Professional Summary** to lead with your target role, core skills, and measurable impact positioning.',
       ops,
       followUps: ['Would you like to include a specific career goal or metric in the summary?'],
       chips: ['Strengthen my bullets', 'Recommend a template', 'Add skills'],
       phase: 'refine',
       source: 'local',
-      providerLabel: 'Local Assistant (Offline · $0)',
     };
   }
 
@@ -298,7 +284,6 @@ export function runLocalAssistantTurn(
         chips: ['Rewrite my summary', 'Recommend a template', 'Review my resume'],
         phase: 'refine',
         source: 'local',
-        providerLabel: 'Local Assistant (Offline · $0)',
       };
     }
   }
@@ -328,7 +313,6 @@ export function runLocalAssistantTurn(
       ].slice(0, 4),
       phase: 'refine',
       source: 'local',
-      providerLabel: 'Local Assistant (Offline · $0)',
     };
   }
 
@@ -403,8 +387,8 @@ export function runLocalAssistantTurn(
       fields: {
         title: roleTitle,
         subtitle: company,
-        startDate: dates.startDate || '2023-01',
-        endDate: dates.endDate || 'present',
+        startDate: dates.startDate,
+        endDate: dates.endDate,
       },
       bullets: bullets.length > 0 ? bullets : undefined,
     });
@@ -429,8 +413,8 @@ export function runLocalAssistantTurn(
       fields: {
         title: degree,
         subtitle: school,
-        startDate: dates.startDate || '2018-09',
-        endDate: dates.endDate || '2022-05',
+        startDate: dates.startDate,
+        endDate: dates.endDate,
       },
     });
     notes.push(`education **${degree}** at **${school}**`);
@@ -457,9 +441,6 @@ export function runLocalAssistantTurn(
       match: { title: projectMatch[1].trim() },
       fields: {
         title: projectMatch[1].trim(),
-        subtitle: 'Featured Project',
-        startDate: '2025-01',
-        endDate: 'present',
       },
       bullets: [polishBullet(projectMatch[2])],
     });
@@ -491,25 +472,24 @@ export function runLocalAssistantTurn(
 
   if (nextGap === 'basics' && !headerFields.fullName) {
     followUp = 'What is your full name, city/state, and email so I can complete your header?';
-    chips = ['Alex Chen, Seattle WA, Senior Frontend Engineer', 'Skip to experience'];
+    chips = ['Skip to experience'];
   } else if (nextGap === 'experience' || (expMatch && notes.length > 0)) {
     nextPhase = 'experience';
     followUp = expMatch
       ? 'What were 2–3 measurable accomplishments or key projects in that role? (Numbers like % growth, latency, or team size work great!)'
       : 'Tell me about your most recent role — title, company, dates, and what you achieved.';
     chips = [
-      'Led a team of 5 and cut load time by 40%',
       'Add my education next',
       'Recommend a template',
     ];
   } else if (nextGap === 'education') {
     nextPhase = 'education';
     followUp = 'What is your highest degree, school name, and graduation year?';
-    chips = ['B.S. in Computer Science from University of Washington, 2018-2022', 'Skip education'];
+    chips = ['Skip education'];
   } else if (nextGap === 'skills') {
     nextPhase = 'skills';
     followUp = 'List your top 6–10 technical or domain skills (comma-separated is fine).';
-    chips = ['Skills: TypeScript, React, Node.js, PostgreSQL, AWS, Docker', 'Recommend a template'];
+    chips = ['Recommend a template'];
   } else {
     nextPhase = 'refine';
     followUp =
@@ -519,24 +499,22 @@ export function runLocalAssistantTurn(
 
   if (ops.length > 0) {
     return {
-      reply: `Got it — I updated your resume live with ${notes.join(', ')}.\n\n${followUp}`,
+      reply: `Got it — I added this to your draft: ${notes.join(', ')}.\n\n${followUp}`,
       ops,
       followUps: [followUp],
       chips: chips.slice(0, 4),
       phase: nextPhase,
       source: 'local',
-      providerLabel: 'Local Assistant (Offline · $0)',
     };
   }
 
   // Graceful conversational fallback when message didn't match structured patterns
   return {
-    reply: `I heard you! To apply that directly to your resume, you can tell me things like:\n• *"Senior Product Manager at Stripe from 2022 to Present. Launched checkout flow increasing conversion by 18%."*\n• *"Skills: Python, SQL, Tableau, Product Strategy"*\n• *"B.S. in Computer Science from UT Austin, 2017–2021"*\n• *"Recommend a template"* or *"Rewrite my summary"*\n\nFor deeper free-form conversation, you can also connect your own Claude, OpenAI, Gemini, or local Ollama key via the **AI Settings** icon above.`,
+    reply: `I couldn't pick out any resume details from that. Try writing them like this:\n• "Senior Product Manager at Stripe from 2022 to Present. Launched checkout flow increasing conversion by 18%."\n• "Skills: Python, SQL, Tableau, Product Strategy"\n• "B.S. in Computer Science from UT Austin, 2017–2021"\n• "Recommend a template" or "Rewrite my summary"`,
     ops: [],
     followUps: [followUp],
     chips: chips.slice(0, 4),
     phase: nextPhase,
     source: 'local',
-    providerLabel: 'Local Assistant (Offline · $0)',
   };
 }

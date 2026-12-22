@@ -32,7 +32,7 @@ interface TopToolbarProps {
   onTogglePanel: (panel: ActiveTopPanel) => void;
   onOpenJobTracker: () => void;
   assistantOpen: boolean;
-  onToggleAssistant: () => void;
+  onOpenAssistant: () => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -56,7 +56,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onTogglePanel,
   onOpenJobTracker,
   assistantOpen,
-  onToggleAssistant,
+  onOpenAssistant,
   canUndo,
   canRedo,
   onUndo,
@@ -95,7 +95,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
   return (
     <header className="no-print sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2 px-3 md:gap-3 md:px-4">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-1 px-3 sm:gap-2 md:gap-3 md:px-4">
         {/* Left: Brand & My Documents */}
         <div className="flex min-w-0 items-center gap-2 md:gap-3">
           <button
@@ -126,7 +126,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 md:px-2.5 cursor-pointer"
             >
               <FolderOpen className="h-3.5 w-3.5 shrink-0 text-teal-600" />
-              <span className="max-w-[84px] truncate md:max-w-[130px]">{doc.title}</span>
+              <span className="max-w-[56px] truncate sm:max-w-[84px] md:max-w-[130px]">{doc.title}</span>
               <span className="rounded bg-slate-200/80 px-1 text-[10px] text-slate-600">
                 {documents.length}
               </span>
@@ -242,7 +242,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             <Redo2 className="h-4 w-4" />
           </button>
 
-          <div className="mx-1.5 h-5 w-px bg-slate-200" />
+          <div className="mx-1.5 hidden h-5 w-px bg-slate-200 sm:block" />
 
           {navBtn('layout', 'Layout', <LayoutTemplate className="h-4 w-4" />)}
           {navBtn('fonts', 'Fonts', <Type className="h-4 w-4" />)}
@@ -251,11 +251,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         </div>
 
         {/* Right: Job Tracker + Multi-Format Export + Download PDF */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <button
             type="button"
-            onClick={onToggleAssistant}
-            title="AI Resume Assistant (Ctrl+K)"
+            onClick={onOpenAssistant}
+            aria-haspopup="dialog"
+            aria-label="AI Assistant"
+            title="Describe your experience and get a resume (Ctrl+K)"
             className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               assistantOpen
                 ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
@@ -263,7 +265,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             }`}
           >
             <Sparkles className={`h-3.5 w-3.5 ${assistantOpen ? 'text-white' : 'text-teal-600'}`} />
-            <span className="hidden xl:inline">AI Assistant</span>
+            <span>AI<span className="hidden xl:inline"> Assistant</span></span>
           </button>
 
           <button
@@ -353,7 +355,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 cursor-pointer"
           >
             <Download className="h-4 w-4 shrink-0" />
-            <span>Download PDF</span>
+            <span><span className="hidden sm:inline">Download </span>PDF</span>
           </button>
         </div>
       </div>

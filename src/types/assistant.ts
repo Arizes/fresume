@@ -103,13 +103,11 @@ export interface TemplateRecommendation {
 export interface AssistantTurn {
   reply: string;
   ops: ResumeOp[];
-  followUps: string[];
+  followUps?: string[];
   chips: string[];
   phase: InterviewPhase;
-  confidence?: 'high' | 'low';
   templateRecommendations?: TemplateRecommendation[];
-  source?: 'ai' | 'local';
-  providerLabel?: string;
+  source: 'ai' | 'local';
   fallbackNote?: string;
 }
 
@@ -119,21 +117,10 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   phase?: InterviewPhase;
-  source?: 'ai' | 'local';
-  providerLabel?: string;
   fallbackNote?: string;
-  followUps?: string[];
   chips?: string[];
-  appliedDiffs?: OpDiffItem[];
-  stagedOps?: ResumeOp[];
-  stagedApplied?: boolean;
-  stagedDismissed?: boolean;
-  templateRecommendations?: TemplateRecommendation[];
-  turnUndoId?: string;
-  undone?: boolean;
-}
-
-export interface UndoSnapshot {
-  turnId: string;
-  before: ResumeDocument;
+  /** What this reply changed in the draft. */
+  changes?: string[];
+  /** The person pressed Stop before the reply finished. */
+  stopped?: boolean;
 }

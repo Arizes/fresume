@@ -21,6 +21,7 @@ import { SECTION_MAP, TEMPLATES } from '../data/presets';
 import { ROLE_EXAMPLES, RoleExamplePreset } from '../data/roleExamples';
 import { createId } from '../data/defaultDocument';
 import { ResumeDocument, SavedSnippet, SectionType, TemplateDefinition } from '../types/resume';
+import { applyTemplate } from '../utils/applyTemplate';
 import { analyzeResumeAts, generateBulletSuggestions } from '../utils/atsAnalyzer';
 import { CoverLetterTone, generateTailoredCoverLetter } from '../utils/careerToolkit';
 import { buildPlainTextResume } from '../utils/exporters';
@@ -160,46 +161,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   ];
 
   const handleApplyTemplate = (tpl: TemplateDefinition) => {
-    onChangeDoc((prev) => {
-      const existingAll = [...prev.layout.leftSections, ...prev.layout.rightSections];
-      let nextLeft = prev.layout.leftSections;
-      let nextRight = prev.layout.rightSections;
-
-      if (tpl.defaultLeftSections && tpl.defaultRightSections) {
-        const defaultSet = new Set([...tpl.defaultLeftSections, ...tpl.defaultRightSections]);
-        const extras = existingAll.filter((s) => !defaultSet.has(s));
-        nextLeft = tpl.defaultLeftSections;
-        nextRight = [...tpl.defaultRightSections, ...extras];
-      } else if (
-        prev.templateId === 'skill-based' ||
-        prev.templateId === 'functional' ||
-        prev.templateId === 'college'
-      ) {
-        const defaultLeft: SectionType[] = ['experience', 'projects', 'education'];
-        const defaultRight: SectionType[] = ['skills', 'achievements', 'languages', 'interests'];
-        const defaultSet = new Set([...defaultLeft, ...defaultRight]);
-        const extras = existingAll.filter((s) => !defaultSet.has(s));
-        nextLeft = defaultLeft;
-        nextRight = [...defaultRight, ...extras];
-      }
-
-      return {
-        ...prev,
-        updatedAt: new Date().toISOString(),
-        templateId: tpl.id,
-        themeId: keepCurrentStyle ? prev.themeId : tpl.defaultThemeId,
-        fontId: keepCurrentStyle ? prev.fontId : tpl.defaultFontId,
-        layout: {
-          ...prev.layout,
-          singleColumn: tpl.defaultSingleColumn,
-          columnBalance: 0,
-          showPhoto: tpl.defaultShowPhoto,
-          pictureStyle: tpl.defaultPictureStyle,
-          leftSections: nextLeft,
-          rightSections: nextRight,
-        },
-      };
-    });
+    onChangeDoc((prev) => applyTemplate(prev, tpl, keepCurrentStyle));
     onNotify(`Applied "${tpl.name}" template`);
   };
 

@@ -1,7 +1,8 @@
 import { createId } from '../../data/defaultDocument';
-import { SECTION_MAP, TEMPLATES, COLOR_THEMES } from '../../data/presets';
+import { SECTION_MAP, TEMPLATES, COLOR_THEMES, LANGUAGE_PROFICIENCIES } from '../../data/presets';
 import { OpDiffItem, ResumeOp, TemplateRecommendation } from '../../types/assistant';
 import { ResumeDocument, SectionEntry, SectionType, TemplateId } from '../../types/resume';
+import { applyTemplate } from '../applyTemplate';
 
 const VALID_TEMPLATE_IDS = new Set<string>(TEMPLATES.map((t) => t.id));
 const VALID_THEME_IDS = new Set<string>(COLOR_THEMES.map((t) => t.id));
@@ -24,11 +25,25 @@ export function stripHtmlClean(text: string): string {
     .trim();
 }
 
+export function isBlankEntry(entry: SectionEntry): boolean {
+  return (
+    !stripHtmlClean(entry.title) &&
+    !stripHtmlClean(entry.subtitle || '') &&
+    !stripHtmlClean(entry.description || '') &&
+    !entry.startDate &&
+    !entry.endDate &&
+    !(entry.bullets || []).some((b) => stripHtmlClean(b))
+  );
+}
+
 function clampText(val: unknown, maxLen = 600): string | undefined {
   if (typeof val !== 'string') return undefined;
   const cleaned = stripHtmlClean(val);
   return cleaned.slice(0, maxLen);
 }
+
+/** Models sometimes write "[job title]" instead of leaving a field out. */
+const isPlaceholder = (text: string) => /^\[.*\]$/.test(text.trim());
 
 function isValidSection(section: unknown): section is SectionType {
   if (typeof section !== 'string') return false;
@@ -39,7 +54,7 @@ export function validateOps(rawOps: unknown): ResumeOp[] {
   if (!Array.isArray(rawOps)) return [];
   const valid: ResumeOp[] = [];
 
-  for (const item of rawOps.slice(0, 20)) {
+  for (const item of rawOps.slice(0, 40)) {
     if (!item || typeof item !== 'object') continue;
     const op = item as Record<string, unknown>;
 
@@ -48,7 +63,7 @@ export function validateOps(rawOps: unknown): ResumeOp[] {
         if (!op.fields || typeof op.fields !== 'object') break;
         const fields: Record<string, string> = {};
         for (const [k, v] of Object.entries(op.fields as Record<string, unknown>)) {
-          if (!VALID_HEADER_KEYS.has(k) || typeof v !== 'string') continue;
+          if (!VALID_HEADER_KEYS.has(k) || typeof v !== 'string' || isPlaceholder(v)) continue;
           const maxLen = k === 'summary' ? 900 : 180;
           fields[k] = stripHtmlClean(v).slice(0, maxLen);
         }
@@ -71,9 +86,10 @@ export function validateOps(rawOps: unknown): ResumeOp[] {
         const url = clampText(rawFields.url, 220);
         const proficiency = clampText(rawFields.proficiency, 80);
 
-        if (title !== undefined) fields.title = title;
-        if (subtitle !== undefined) fields.subtitle = subtitle;
-        if (location !== undefined) fields.location = location;
+        // An empty title or employer means "unknown", so it must not erase one that is there.
+        if (title && !isPlaceholder(title)) fields.title = title;
+        if (subtitle && !isPlaceholder(subtitle)) fields.subtitle = subtitle;
+        if (location !== undefined && !isPlaceholder(location)) fields.location = location;
         if (startDate !== undefined) fields.startDate = startDate;
         if (endDate !== undefined) fields.endDate = endDate;
         if (description !== undefined) fields.description = description;
@@ -221,25 +237,6 @@ export function validateOps(rawOps: unknown): ResumeOp[] {
   return valid;
 }
 
-export function splitAutoAndStagedOps(
-  ops: ResumeOp[],
-  confidence?: 'high' | 'low'
-): { autoOps: ResumeOp[]; stagedOps: ResumeOp[] } {
-  if (confidence === 'low') {
-    return { autoOps: [], stagedOps: ops };
-  }
-  const autoOps: ResumeOp[] = [];
-  const stagedOps: ResumeOp[] = [];
-  for (const op of ops) {
-    if (op.op === 'removeEntry' || op.op === 'setTemplate') {
-      stagedOps.push(op);
-    } else {
-      autoOps.push(op);
-    }
-  }
-  return { autoOps, stagedOps };
-}
-
 function ensureSectionInLayout(doc: ResumeDocument, section: SectionType): void {
   if (
     doc.layout.leftSections.includes(section) ||
@@ -280,6 +277,12 @@ function fuzzyMatchEntry(
     if (mSub) return eSub === mSub || eSub.includes(mSub);
     return false;
   });
+}
+
+/** Sort key for "newest first"; empty when an entry has no dates. */
+function recency(entry: SectionEntry): string {
+  const end = entry.endDate === 'present' ? '9999' : entry.endDate || entry.startDate || '';
+  return end && `${end} ${entry.startDate || ''}`;
 }
 
 export function applyOps(
@@ -329,22 +332,32 @@ export function applyOps(
 
       case 'upsertEntry': {
         ensureSectionInLayout(next, op.section);
-        const list = [...(next.sections[op.section] || [])];
-        const idx = fuzzyMatchEntry(list, op.id, op.match);
+        const fields = { ...op.fields };
+        // Keep the dots in step with the stated proficiency.
+        if (op.section === 'languages' && fields.proficiency && fields.level === undefined) {
+          fields.level = [5, 5, 4, 3, 2][LANGUAGE_PROFICIENCIES.indexOf(fields.proficiency)];
+        }
+        // Drop the empty starter rows so new content does not sit under placeholders.
+        const list = (next.sections[op.section] || []).filter((e) => !isBlankEntry(e));
+        const idx = fuzzyMatchEntry(
+          list,
+          op.id,
+          op.match ?? (op.fields.title ? { title: op.fields.title, subtitle: op.fields.subtitle } : undefined)
+        );
         const sectionLabel = SECTION_MAP[op.section]?.label || op.section;
 
         if (idx >= 0) {
           const prevEntry = list[idx];
           const updated: SectionEntry = {
             ...prevEntry,
-            ...op.fields,
+            ...fields,
             bullets: op.bullets ? op.bullets : prevEntry.bullets,
           };
           list[idx] = updated;
           next.sections[op.section] = list;
           diffs.push({
             id: createId(),
-            label: `Updated ${sectionLabel}: ${updated.title}`,
+            label: `Updated ${sectionLabel}: ${updated.title || updated.subtitle || 'entry'}`,
             section: op.section,
             entryId: updated.id,
             before: prevEntry.title,
@@ -353,20 +366,19 @@ export function applyOps(
           touchedEntryIds.push(updated.id);
         } else {
           const newEntry: SectionEntry = {
-            id: op.id || createId(),
-            title: op.fields.title || 'New Entry',
-            ...op.fields,
+            id: createId(),
+            title: '',
+            ...fields,
             bullets: op.bullets && op.bullets.length > 0 ? op.bullets : undefined,
           };
-          // Put newest experience/education/projects at top
-          const nextList =
-            op.section === 'experience' || op.section === 'education' || op.section === 'projects'
-              ? [newEntry, ...list]
-              : [...list, newEntry];
-          next.sections[op.section] = nextList;
+          // Newest first. Entries without dates keep the order they arrived in.
+          const when = recency(newEntry);
+          const older = when ? list.findIndex((e) => recency(e) && recency(e) < when) : -1;
+          next.sections[op.section] =
+            older >= 0 ? [...list.slice(0, older), newEntry, ...list.slice(older)] : [...list, newEntry];
           diffs.push({
             id: createId(),
-            label: `Added to ${sectionLabel}: ${newEntry.title}`,
+            label: `Added to ${sectionLabel}: ${newEntry.title || newEntry.subtitle || 'entry'}`,
             section: op.section,
             entryId: newEntry.id,
             after: `${newEntry.title}${newEntry.subtitle ? ` at ${newEntry.subtitle}` : ''}`,
@@ -487,7 +499,7 @@ export function applyOps(
       case 'setSkills': {
         const section: SectionType = op.section || 'skills';
         ensureSectionInLayout(next, section);
-        const existing = [...(next.sections[section] || [])];
+        const existing = (next.sections[section] || []).filter((e) => !isBlankEntry(e));
         if (op.mode === 'replace') {
           next.sections[section] = op.items.map((item) => ({
             id: createId(),
@@ -543,16 +555,8 @@ export function applyOps(
         const tpl = TEMPLATES.find((t) => t.id === op.templateId);
         if (tpl) {
           const prevName = TEMPLATES.find((t) => t.id === next.templateId)?.name || next.templateId;
-          next.templateId = tpl.id;
-          next.themeId = op.themeId || tpl.defaultThemeId;
-          next.fontId = tpl.defaultFontId;
-          next.layout = {
-            ...next.layout,
-            singleColumn: tpl.defaultSingleColumn,
-            columnBalance: 0,
-            showPhoto: tpl.defaultShowPhoto,
-            pictureStyle: tpl.defaultPictureStyle,
-          };
+          Object.assign(next, applyTemplate(next, tpl));
+          if (op.themeId) next.themeId = op.themeId;
           diffs.push({
             id: createId(),
             label: `Switched template to ${tpl.name}`,
@@ -688,8 +692,9 @@ export function serializeDocForLlm(doc: ResumeDocument): string {
   const activeSections = [...doc.layout.leftSections, ...doc.layout.rightSections];
   for (const sec of activeSections) {
     const entries = doc.sections[sec];
-    if (!entries || entries.length === 0) continue;
-    compactSections[sec] = entries.slice(0, 8).map((e) => ({
+    const filled = (entries || []).filter((e) => !isBlankEntry(e));
+    if (filled.length === 0) continue;
+    compactSections[sec] = filled.slice(0, 24).map((e) => ({
       id: e.id,
       title: stripHtmlClean(e.title),
       subtitle: e.subtitle ? stripHtmlClean(e.subtitle) : undefined,
@@ -697,6 +702,7 @@ export function serializeDocForLlm(doc: ResumeDocument): string {
       startDate: e.startDate,
       endDate: e.endDate,
       description: e.description ? stripHtmlClean(e.description) : undefined,
+      proficiency: e.proficiency,
       bullets: e.bullets?.map((b) => stripHtmlClean(b)).filter(Boolean),
     }));
   }
@@ -715,10 +721,10 @@ export function serializeDocForLlm(doc: ResumeDocument): string {
         location: doc.header.location,
         linkedin: doc.header.linkedin,
         github: doc.header.github,
+        website: doc.header.website,
       },
       sections: compactSections,
     },
-    null,
-    2
+    (_key, value) => (value === '' ? undefined : value)
   );
 }
