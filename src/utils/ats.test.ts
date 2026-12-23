@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankDocument, createDefaultDocument, STARTER_TEMPLATE } from '../data/defaultDocument';
 import { ResumeDocument } from '../types/resume';
-import { TEMPLATES } from '../data/presets';
+import { COLOR_THEMES, TEMPLATES } from '../data/presets';
+import { contrastRatio, readableOnWhite } from './contrast';
 import { applyTemplate } from './applyTemplate';
 import { analyzeResumeAts, generateBulletSuggestions } from './atsAnalyzer';
 import { buildDocx } from './docx';
@@ -106,8 +107,12 @@ describe('safe defaults', () => {
     expect([templateId, layout.singleColumn, layout.showPhoto]).toEqual([STARTER_TEMPLATE, true, false]);
   });
 
-  it('has no photo in any template marked ATS-safe', () => {
-    expect(TEMPLATES.filter((t) => t.defaultSingleColumn && t.defaultShowPhoto).map((t) => t.id)).toEqual([]);
+  it.each(TEMPLATES.map((t) => [t.id, t] as const))('%s is one column with no photo, icons or rating dots', (_id, tpl) => {
+    const old = createDefaultDocument();
+    old.layout = { ...old.layout, singleColumn: false, showPhoto: true, showListLabels: true };
+    old.sectionSettings = { languages: { ratingStyle: 'dots', showIcons: true } };
+    const { layout, sectionSettings } = applyTemplate(old, tpl);
+    expect([layout.singleColumn, layout.showPhoto, layout.showListLabels, sectionSettings]).toEqual([true, false, false, {}]);
   });
 });
 
@@ -126,5 +131,13 @@ describe('job title from the posting', () => {
       analyzeJobMatch({ ...base, header: { ...base.header, title } }, jd).fixes.some((f) => f.id === 'align-headline');
     expect(fix('Product Lead')).toBe(true);
     expect(fix('Senior Product Manager, Payments')).toBe(false);
+  });
+});
+
+describe('text colours', () => {
+  it.each(COLOR_THEMES.map((t) => [t.id, t] as const))('%s is readable on white', (_id, theme) => {
+    for (const hex of [theme.main, theme.accent]) {
+      expect(contrastRatio(readableOnWhite(hex), '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

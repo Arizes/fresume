@@ -1,6 +1,20 @@
-import { ResumeDocument, SectionType, TemplateDefinition } from '../types/resume';
+import { ResumeDocument, SectionType, TemplateDefinition, TemplateId } from '../types/resume';
 
-/** Switches a resume to a template, keeping every section the person already has. */
+/** Leaving one of these puts the sections back in the usual order. */
+const TEMPLATES_WITH_OWN_ORDER: TemplateId[] = [
+  'combined',
+  'tech',
+  'skill-based',
+  'hybrid',
+  'it',
+  'functional',
+  'college',
+];
+
+/**
+ * Switches a resume to a template, keeping every section the person already has. Every template
+ * is one column with no photo, which is what hiring software reads best.
+ */
 export function applyTemplate(
   prev: ResumeDocument,
   tpl: TemplateDefinition,
@@ -13,19 +27,15 @@ export function applyTemplate(
   if (tpl.defaultLeftSections && tpl.defaultRightSections) {
     const defaultSet = new Set([...tpl.defaultLeftSections, ...tpl.defaultRightSections]);
     const extras = existingAll.filter((s) => !defaultSet.has(s));
-    nextLeft = tpl.defaultLeftSections;
-    nextRight = [...tpl.defaultRightSections, ...extras];
-  } else if (
-    prev.templateId === 'skill-based' ||
-    prev.templateId === 'functional' ||
-    prev.templateId === 'college'
-  ) {
+    nextLeft = tpl.defaultLeftSections.filter((s) => existingAll.includes(s));
+    nextRight = [...tpl.defaultRightSections.filter((s) => existingAll.includes(s)), ...extras];
+  } else if (TEMPLATES_WITH_OWN_ORDER.includes(prev.templateId)) {
     const defaultLeft: SectionType[] = ['experience', 'projects', 'education'];
     const defaultRight: SectionType[] = ['skills', 'achievements', 'languages', 'interests'];
     const defaultSet = new Set([...defaultLeft, ...defaultRight]);
     const extras = existingAll.filter((s) => !defaultSet.has(s));
-    nextLeft = defaultLeft;
-    nextRight = [...defaultRight, ...extras];
+    nextLeft = defaultLeft.filter((s) => existingAll.includes(s));
+    nextRight = [...defaultRight.filter((s) => existingAll.includes(s)), ...extras];
   }
 
   return {
@@ -36,12 +46,13 @@ export function applyTemplate(
     fontId: keepCurrentStyle ? prev.fontId : tpl.defaultFontId,
     layout: {
       ...prev.layout,
-      singleColumn: tpl.defaultSingleColumn,
+      singleColumn: true,
       columnBalance: 0,
-      showPhoto: tpl.defaultShowPhoto,
-      pictureStyle: tpl.defaultPictureStyle,
+      showPhoto: false,
+      showListLabels: false,
       leftSections: nextLeft,
       rightSections: nextRight,
     },
+    sectionSettings: keepCurrentStyle ? prev.sectionSettings : {},
   };
 }

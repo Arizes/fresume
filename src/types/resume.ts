@@ -26,73 +26,23 @@ export type TemplateId =
   | 'pulse'
   | 'structure';
 
+/** How the name block is set apart from the rest of the page. */
 export type TemplateHeaderStyle =
-  | 'creative-banner'
-  | 'basic-clean'
-  | 'modern-split'
-  | 'executive-classic'
-  | 'simple-blackbar'
-  | 'functional-asymmetric'
-  | 'professional-3zone'
-  | 'college-split'
-  | 'skillbased-sidebar'
-  | 'minimalist-centered'
-  | 'hybrid-stacked'
-  | 'traditional-notched'
-  | 'general-chevron'
-  | 'it-3zone-card'
-  | 'tech-dual-card'
-  | 'combined-asymmetric'
-  | 'foundation-editorial'
-  | 'heritage-framed'
-  | 'expanse-panoramic'
-  | 'impact-stripe'
-  | 'precision-swiss'
-  | 'endurance-topbar'
-  | 'pulse-ribbon';
+  | 'plain'
+  | 'rule' // one line under the header
+  | 'contact-lines' // thin lines above and below the contact details
+  | 'top-bar' // slim colour bar along the top edge
+  | 'tint' // pale colour behind the header
+  | 'dark'; // solid colour behind the header
 
 export type TemplateHeadingStyle =
-  | 'accent-underline'
-  | 'dark-underline'
-  | 'none-stark'
-  | 'circle-icon'
-  | 'circle-icon-ruled'
-  | 'diamond-ring-arrow'
-  | 'square-outline-triangle'
-  | 'square-filled-icon'
-  | 'triple-bar-icon'
-  | 'circle-outline-icon'
-  | 'double-diamond-icon';
-
-export type TemplateColumnMode =
-  | 'single'
-  | 'two-50-50'
-  | 'left-sidebar-white'
-  | 'left-sidebar-dark'
-  | 'right-sidebar-tinted'
-  | 'right-sidebar-shaded'
-  | 'two-50-50-right-shaded';
-
-export type TemplateSkillDisplay =
-  | 'filled-pills'
-  | 'outlined-chips'
-  | 'outlined-capsules'
-  | 'plain-grid'
-  | 'borderless-inline'
-  | 'stacked-tinted'
-  | 'stacked-gray'
-  | 'soft-pills';
-
-export type TemplateBulletStyle =
-  | 'disc'
-  | 'hollow-circle'
-  | 'accent-dot'
-  | 'accent-square'
-  | 'accent-triangle'
-  | 'dash'
-  | 'dash-bracket';
-
-export type TemplateTimelineStyle = 'none' | 'hollow-circles' | 'solid-dots' | 'accent-tab' | 'dash-marker';
+  | 'plain'
+  | 'rule' // main colour, line below
+  | 'accent-rule' // accent colour, line below
+  | 'hairline' // thin grey line below
+  | 'line-above'
+  | 'band' // pale strip behind the heading
+  | 'centered';
 
 export type PaperSize = 'a4' | 'letter';
 export type PictureStyle = 'circle' | 'rounded' | 'square' | 'cut-corner' | 'hexagon';
@@ -293,22 +243,18 @@ export interface TemplateDefinition {
   name: string;
   category: 'Classic' | 'Modern' | 'Creative' | 'Technical' | 'Executive';
   description: string;
-  headerStyle: TemplateHeaderStyle;
-  headingStyle: TemplateHeadingStyle;
-  columnMode: TemplateColumnMode;
-  timelineStyle: TemplateTimelineStyle;
-  bulletStyle: TemplateBulletStyle;
-  skillDisplay: TemplateSkillDisplay;
-  languageStyle: 'bars' | 'grid-3' | 'grid-2' | 'stacked';
-  defaultSingleColumn: boolean;
-  defaultLeftRatio: number; // percentage e.g. 50, 33, 67
-  defaultShowPhoto: boolean;
-  defaultPictureStyle: PictureStyle;
+  align: 'left' | 'center';
+  header: TemplateHeaderStyle;
+  nameColor: 'main' | 'accent' | 'ink';
+  nameCaps?: boolean;
+  heading: TemplateHeadingStyle;
+  entry: 'dates-right' | 'stacked';
+  bullet: 'disc' | 'dash';
   defaultThemeId: string;
   defaultFontId: string;
+  /** Section order. The page alternates between the two lists. */
   defaultLeftSections?: SectionType[];
   defaultRightSections?: SectionType[];
-  originallyPro?: boolean;
 }
 
 export interface ColorTheme {

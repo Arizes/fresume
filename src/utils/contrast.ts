@@ -12,3 +12,13 @@ export function contrastRatio(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
+
+/** The same colour, darkened only as far as needed to be readable as text on white. */
+export function readableOnWhite(hex: string): string {
+  let color = hex;
+  for (let i = 0; i < 40 && contrastRatio(color, '#ffffff') < 4.5; i++) {
+    const full = color.replace('#', '').replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3');
+    color = `#${[0, 2, 4].map((at) => Math.round(parseInt(full.slice(at, at + 2), 16) * 0.94).toString(16).padStart(2, '0')).join('')}`;
+  }
+  return color;
+}

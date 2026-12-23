@@ -30,6 +30,7 @@
   color: #1e293b;
   background-color: #ffffff;
   line-height: 1.46;
+  font-variant-numeric: lining-nums;
   position: relative;
   box-sizing: border-box;
   overflow: hidden;
@@ -89,17 +90,9 @@
   clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
 }
 
-/* Template-specific geometric decorators */
-.chevron-banner-clip {
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 34px), 50% 100%, 0 calc(100% - 34px));
-}
-
-.v-notch-banner-clip {
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), 50% 100%, 0 calc(100% - 10px));
-}
-
-.combined-left-clip {
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
+/* Space around the sections. The print margins take over at the bottom of the page. */
+.fresumey-body {
+  padding: var(--d-content-spacing) var(--d-page-margin) var(--d-page-margin);
 }
 
 /* Dark-surface inline text contrast */
@@ -167,9 +160,17 @@
     border-radius: 0 !important;
     margin: 0 !important;
     width: 100% !important;
-    /* fill the printed page so sidebars run to the bottom and no app background shows */
-    min-height: 100vh !important;
+    min-height: 0 !important;
     transform: none !important;
+  }
+
+  /* A page pattern or colour fills the whole sheet. */
+  .fresumey-doc.has-page-background {
+    min-height: 100vh !important;
+  }
+
+  .fresumey-body {
+    padding-bottom: 0;
   }
 
   .fresumey-doc [contenteditable="true"]:hover,
