@@ -125,6 +125,10 @@ export interface SectionEntry {
   url?: string;
   /** Small PNG saved with the resume, so printing needs no other site. */
   logoDataUrl?: string;
+  /** The company name the link and logo were looked up for. */
+  logoFor?: string;
+  /** They were filled in automatically and not confirmed yet. */
+  logoAsk?: boolean;
 }
 
 export interface HeaderData {

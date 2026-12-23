@@ -37,6 +37,7 @@ import { AnalyticsEventName } from './analytics/types';
 import { generateTailoredCoverLetter } from './utils/careerToolkit';
 import { exportPlainText, exportWordDocument } from './utils/exporters';
 import { analyzeJobMatch } from './utils/jobMatcher';
+import { useAutoLogos } from './utils/useAutoLogos';
 import { HomePage, StartOptions } from './components/HomePage';
 import { TEMPLATES } from './data/presets';
 
@@ -266,6 +267,21 @@ export default function App() {
     [activeDocId]
   );
 
+  /** Changes a resume without an undo step, for logos and links the person did not add themselves. */
+  const updateQuietly = useCallback((docId: string, updater: (prev: ResumeDocument) => ResumeDocument) => {
+    // React may run this twice; both runs must give the same object, or the Undo bar below loses track of it.
+    const results = new Map<ResumeDocument, ResumeDocument>();
+    setDocuments((prevDocs) => {
+      const current = prevDocs.find((d) => d.id === docId);
+      const next = current && (results.get(current) ?? updater(current));
+      if (current && next) results.set(current, next);
+      if (!next || next === current) return prevDocs;
+      setDraftApplied((draft) => (draft === current ? next : draft));
+      return prevDocs.map((d) => (d === current ? next : d));
+    });
+  }, []);
+  const leaveLogosAlone = useAutoLogos(activeDoc, documents, updateQuietly);
+
   const handleUndo = useCallback(() => {
     setHistoryPast((past) => {
       if (past.length === 0) return past;
@@ -350,6 +366,7 @@ export default function App() {
 
   const handleCreateFromExample = (example: RoleExamplePreset) => {
     const built = example.build();
+    leaveLogosAlone([built]);
     setDocuments((prev) => [built, ...prev]);
     setActiveDocId(built.id);
     setHistoryPast([]);
