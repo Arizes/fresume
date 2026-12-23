@@ -1,9 +1,11 @@
 import { readSseData } from '../src/utils/assistant/output';
 import { ASSISTANT_LIMITS, AssistantRequestMessage, buildAssistantPrompt } from '../src/utils/assistant/prompt';
+import { PROOFREAD_LIMITS, PROOFREAD_PROMPT, proofreadMessage } from '../src/utils/proofread/prompt';
 
 /**
  * The Worker behind fresumey.com. Static files are served by the assets binding; this script
- * only answers POST /api/assistant, which runs the resume chat on Cloudflare Workers AI.
+ * only answers POST /api/assistant (the resume chat) and POST /api/proofread (the spelling check),
+ * which both run on Cloudflare Workers AI.
  * Workers AI is reached through a binding, so there is no API key to store or leak.
  */
 
@@ -20,7 +22,15 @@ function fail(status: number, error: string, headers: Record<string, string> = {
   return Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 }
 
-function readInput(body: unknown): { messages: AssistantRequestMessage[]; resume: string } | 'too_long' | null {
+interface ModelMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+/** Turns a request body into model messages, or says why it can't. */
+type ReadInput = (body: unknown) => ModelMessage[] | 'too_long' | null;
+
+const readChat: ReadInput = (body) => {
   if (!body || typeof body !== 'object') return null;
   const { messages, resume } = body as Record<string, unknown>;
   if (!Array.isArray(messages) || messages.length === 0 || typeof resume !== 'string') return null;
@@ -37,8 +47,26 @@ function readInput(body: unknown): { messages: AssistantRequestMessage[]; resume
     clean.push({ role, content });
   }
   if (total > ASSISTANT_LIMITS.totalChars) return 'too_long';
-  return clean[clean.length - 1].role === 'user' ? { messages: clean, resume } : null;
-}
+  if (clean[clean.length - 1].role !== 'user') return null;
+  return [{ role: 'system', content: buildAssistantPrompt(resume) }, ...clean];
+};
+
+const readProofread: ReadInput = (body) => {
+  const texts = (body as { texts?: unknown } | null)?.texts;
+  if (!Array.isArray(texts) || texts.length === 0) return null;
+  if (!texts.every((t): t is string => typeof t === 'string' && t.trim() !== '')) return null;
+  if (
+    texts.length > PROOFREAD_LIMITS.texts ||
+    texts.some((t) => t.length > PROOFREAD_LIMITS.textChars) ||
+    texts.join('').length > PROOFREAD_LIMITS.totalChars
+  ) {
+    return 'too_long';
+  }
+  return [
+    { role: 'system', content: PROOFREAD_PROMPT },
+    { role: 'user', content: proofreadMessage(texts) },
+  ];
+};
 
 /** Workers AI reports failures as messages that start with its internal error code. */
 function classify(err: unknown): string {
@@ -95,7 +123,7 @@ export function toClientStream(upstream: ReadableStream<Uint8Array>): ReadableSt
   });
 }
 
-async function handleAssistant(request: Request, env: Env): Promise<Response> {
+async function handleAi(request: Request, env: Env, readInput: ReadInput): Promise<Response> {
   if (request.method !== 'POST') return fail(405, 'failed', { Allow: 'POST' });
   // Browsers always send this header, so other websites cannot spend this site's allowance.
   const site = request.headers.get('Sec-Fetch-Site');
@@ -109,13 +137,13 @@ async function handleAssistant(request: Request, env: Env): Promise<Response> {
   }
 
   if (Number(request.headers.get('Content-Length') ?? 0) > MAX_BODY_BYTES) return fail(413, 'too_long');
-  const input = readInput(await request.json().catch(() => null));
-  if (input === 'too_long') return fail(413, 'too_long');
-  if (!input) return fail(400, 'failed');
+  const messages = readInput(await request.json().catch(() => null));
+  if (messages === 'too_long') return fail(413, 'too_long');
+  if (!messages) return fail(400, 'failed');
 
   try {
     const result = await env.AI.run(env.ASSISTANT_MODEL, {
-      messages: [{ role: 'system', content: buildAssistantPrompt(input.resume) }, ...input.messages],
+      messages,
       stream: true,
       max_tokens: 6000,
       temperature: 0.2,
@@ -139,7 +167,8 @@ async function handleAssistant(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
-    if (pathname === '/api/assistant') return handleAssistant(request, env);
+    if (pathname === '/api/assistant') return handleAi(request, env, readChat);
+    if (pathname === '/api/proofread') return handleAi(request, env, readProofread);
     if (pathname.startsWith('/api/')) return fail(404, 'failed');
     return env.ASSETS.fetch(request);
   },

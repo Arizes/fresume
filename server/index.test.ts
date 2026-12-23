@@ -63,6 +63,34 @@ describe('assistant endpoint', () => {
   });
 });
 
+describe('proofread endpoint', () => {
+  const check = (body: unknown, headers: Record<string, string> = {}) =>
+    new Request('https://example.test/api/proofread', { method: 'POST', body: JSON.stringify(body), headers });
+
+  it('sends the texts to the model as data', async () => {
+    const e = env();
+    const res = await worker.fetch(check({ texts: ['I recieved it'] }), e);
+    expect(res.status).toBe(200);
+    const [, input] = e.AI.run.mock.calls[0] as unknown as [string, { messages: Array<{ role: string; content: string }> }];
+    expect(input.messages.map((m) => m.role)).toEqual(['system', 'user']);
+    expect(JSON.parse(input.messages[1].content)).toEqual([{ id: 0, text: 'I recieved it' }]);
+  });
+
+  it.each([
+    ['no texts', { texts: [] }, 400],
+    ['a text that is not a string', { texts: [5] }, 400],
+    ['too much text', { texts: Array(6).fill('x'.repeat(3900)) }, 413],
+  ])('refuses %s', async (_name, body, status) => {
+    const e = env();
+    expect((await worker.fetch(check(body), e)).status).toBe(status);
+    expect(e.AI.run).not.toHaveBeenCalled();
+  });
+
+  it('refuses another website', async () => {
+    expect((await worker.fetch(check({ texts: ['a'] }, { 'Sec-Fetch-Site': 'cross-site' }), env())).status).toBe(403);
+  });
+});
+
 describe('toClientStream', () => {
   it('joins events split across network chunks', async () => {
     const out = await events(

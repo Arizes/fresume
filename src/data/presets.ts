@@ -418,7 +418,7 @@ export const TEMPLATES: TemplateDefinition[] = [
     languageStyle: 'grid-3',
     defaultSingleColumn: true,
     defaultLeftRatio: 100,
-    defaultShowPhoto: true,
+    defaultShowPhoto: false,
     defaultPictureStyle: 'rounded',
     defaultThemeId: 'carbon-emerald',
     defaultFontId: 'roboto',

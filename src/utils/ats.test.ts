@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultDocument } from '../data/defaultDocument';
+import { createBlankDocument, createDefaultDocument, STARTER_TEMPLATE } from '../data/defaultDocument';
 import { ResumeDocument } from '../types/resume';
 import { TEMPLATES } from '../data/presets';
 import { applyTemplate } from './applyTemplate';
@@ -73,6 +73,41 @@ describe('ATS checks', () => {
     doc.sections.experience = [{ ...doc.sections.experience![0], bullets: [suggestion.suggested] }];
     expect(check(doc, 'placeholders')?.passed).toBe(false);
     expect(generateBulletSuggestions(doc)).toHaveLength(0);
+  });
+});
+
+describe('job details', () => {
+  const withJob = (over: object): ResumeDocument => ({
+    ...base,
+    sections: { ...base.sections, experience: [{ id: 'a', title: 'Cook', subtitle: 'Bistro', startDate: '2020', endDate: 'present', ...over }] },
+  });
+
+  it('needs a title and a company', () => {
+    expect(check(withJob({}), 'job-details')?.passed).toBe(true);
+    expect(check(withJob({ subtitle: '' }), 'job-details')?.detail).toMatch(/"Cook" has no company/);
+    expect(check(withJob({ title: '' }), 'job-details')?.detail).toMatch(/"Bistro" has no job title/);
+  });
+
+  it('spells out shortened titles only', () => {
+    expect(check(withJob({ title: 'Sr. Account Exec' }), 'full-titles')?.detail).toContain('"Senior Account Executive"');
+    expect(check(withJob({ title: 'Executive Assistant, Repairs' }), 'full-titles')?.passed).toBe(true);
+  });
+
+  it('warns about an uploaded photo, not the empty placeholder', () => {
+    const photo = (photoDataUrl?: string) => ({ ...base, layout: { ...base.layout, showPhoto: true }, header: { ...base.header, photoDataUrl } });
+    expect(check(photo('data:image/png;base64,x'), 'photo')?.passed).toBe(false);
+    expect(check(photo(), 'photo')?.passed).toBe(true);
+  });
+});
+
+describe('safe defaults', () => {
+  it('starts a new resume in one column without a photo', () => {
+    const { layout, templateId } = createBlankDocument();
+    expect([templateId, layout.singleColumn, layout.showPhoto]).toEqual([STARTER_TEMPLATE, true, false]);
+  });
+
+  it('has no photo in any template marked ATS-safe', () => {
+    expect(TEMPLATES.filter((t) => t.defaultSingleColumn && t.defaultShowPhoto).map((t) => t.id)).toEqual([]);
   });
 });
 

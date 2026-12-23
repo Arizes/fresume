@@ -1,4 +1,9 @@
-import { ResumeDocument, SectionEntry, SectionType } from '../types/resume';
+import { ResumeDocument, SectionEntry, SectionType, TemplateId } from '../types/resume';
+import { applyTemplate } from '../utils/applyTemplate';
+import { TEMPLATES } from './presets';
+
+/** The look of a new resume, and the one picked first on the home page. */
+export const STARTER_TEMPLATE: TemplateId = 'basic';
 
 export function createId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -215,7 +220,9 @@ export function createDefaultDocument(
  * with no content. Fields show placeholder hints in the editor and print blank.
  */
 export function createBlankDocument(title = 'Untitled Resume'): ResumeDocument {
-  const doc = createDefaultDocument('resume', title);
+  // One column and no photo: the layout hiring software reads most reliably.
+  const start = TEMPLATES.find((t) => t.id === STARTER_TEMPLATE)!;
+  const doc = applyTemplate(createDefaultDocument('resume', title), start);
   doc.header = {
     fullName: '',
     title: '',
@@ -238,6 +245,7 @@ export function createBlankDocument(title = 'Untitled Resume'): ResumeDocument {
     leftSections: ['experience', 'education'],
     rightSections: ['skills', 'languages'],
   };
+  doc.updatedAt = doc.createdAt;
   return doc;
 }
 

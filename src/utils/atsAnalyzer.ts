@@ -1,3 +1,4 @@
+import { isBlankEntry } from './assistant/protocol';
 import { ResumeDocument, SectionEntry, SectionType } from '../types/resume';
 import { analyzeJobMatch, resumeShowsJobTitle } from './jobMatcher';
 import { visibleSections } from './sectionOrder';
@@ -59,6 +60,24 @@ const WEAK_STARTERS: Array<[RegExp, string, string]> = [
 const STANDARD_HEADING_SECTIONS: SectionType[] = ['experience', 'education', 'skills', 'technical-skills', 'projects', 'certificates'];
 
 const PLACEHOLDER = /\[(?:x|#|number|metric|result|your|insert|company|role|name)[^\]\n]{0,40}\]/gi;
+
+const SHORT_TITLES: Array<[RegExp, string]> = [
+  [/\bSr\b\.?/g, 'Senior'],
+  [/\bJr\b\.?/g, 'Junior'],
+  [/\bMgr\b\.?/g, 'Manager'],
+  [/\bAsst\b\.?/g, 'Assistant'],
+  [/\bAssoc\b\.?/g, 'Associate'],
+  [/\bExec\b\.?/g, 'Executive'],
+  [/\bCoord\b\.?/g, 'Coordinator'],
+  [/\bSupv\b\.?/g, 'Supervisor'],
+  [/\bEngr\b\.?/g, 'Engineer'],
+  [/\bRep\b\.?/g, 'Representative'],
+];
+
+/** "Sr. Account Exec" -> "Senior Account Executive" */
+export function spellOutTitle(title: string): string {
+  return SHORT_TITLES.reduce((t, [short, full]) => t.replace(short, full), title);
+}
 
 /** First problem with the job dates, in words, or null when they are fine. */
 function findDateProblem(jobs: SectionEntry[]): string | null {
@@ -246,7 +265,58 @@ export function analyzeResumeAts(doc: ResumeDocument): AtsReport {
     detail: dateProblem || 'Your job dates share one format, so your years of experience can be worked out.',
   });
 
-  // 10. Unfilled placeholders
+  const jobs = (activeSections.has('experience') ? doc.sections.experience || [] : []).filter((j) => !isBlankEntry(j));
+
+  // 10. Every job names a role and an employer
+  const incomplete = jobs.filter((j) => !stripHtml(j.title) || !stripHtml(j.subtitle || ''));
+  if (incomplete.length) score -= 8;
+  checks.push({
+    id: 'job-details',
+    label: 'Job Title And Company On Every Job',
+    passed: incomplete.length === 0,
+    severity: incomplete.length ? 'warning' : 'pass',
+    detail: incomplete.length
+      ? incomplete
+          .slice(0, 3)
+          .map((j) => {
+            const known = stripHtml(j.title) || stripHtml(j.subtitle || '');
+            return known ? `"${known}" has no ${stripHtml(j.title) ? 'company' : 'job title'}.` : 'One job has no title and no company.';
+          })
+          .join(' ') + ' Software files each job by both. If you worked for yourself, write "Self-employed".'
+      : jobs.length
+        ? 'Every job shows a role and an employer.'
+        : 'No jobs added yet.',
+  });
+
+  // 11. Shortened job titles
+  const shortTitles = [doc.layout.showTitle ? doc.header.title : '', ...jobs.map((j) => j.title)]
+    .map(stripHtml)
+    .filter((t) => spellOutTitle(t) !== t);
+  if (shortTitles.length) score -= 5;
+  checks.push({
+    id: 'full-titles',
+    label: 'Job Titles Written In Full',
+    passed: shortTitles.length === 0,
+    severity: shortTitles.length ? 'warning' : 'pass',
+    detail: shortTitles.length
+      ? `Write ${[...new Set(shortTitles)].slice(0, 3).map((t) => `"${spellOutTitle(t)}" instead of "${t}"`).join(', ')}. Some systems don't recognise short forms.`
+      : 'No shortened titles such as "Sr." or "Mgr".',
+  });
+
+  // 12. Photo (the empty placeholder never prints)
+  const hasPhoto = doc.layout.showPhoto && Boolean(doc.header.photoDataUrl);
+  if (hasPhoto) score -= 5;
+  checks.push({
+    id: 'photo',
+    label: 'No Photo',
+    passed: !hasPhoto,
+    severity: hasPhoto ? 'warning' : 'pass',
+    detail: hasPhoto
+      ? 'Pictures can stop software from reading a resume, and US employers are advised not to ask for them. Turn the photo off unless it is normal where you are applying.'
+      : 'No picture that could get in the way of reading your resume.',
+  });
+
+  // 13. Unfilled placeholders
   const placeholders = [...new Set(allTextParts.join('\n').match(PLACEHOLDER) || [])];
   if (placeholders.length) score -= 15;
   checks.push({

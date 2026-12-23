@@ -42,6 +42,7 @@ import {
   SectionEntry,
   SectionType,
 } from '../types/resume';
+import { contrastRatio } from '../utils/contrast';
 import { formatDateRange } from '../utils/dateFormat';
 import { EditableField } from './EditableField';
 import { InterestIcon } from './InterestIcon';
@@ -1965,7 +1966,10 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             className="mt-0.5 font-medium"
             style={{
               fontSize: '1.12em',
-              color: titleColor || 'var(--d-color-accent)',
+              // Some themes pair a dark accent with a dark header, which hid the job title.
+              color:
+                titleColor ||
+                (onDark && contrastRatio(theme.accent, theme.main) < 4.5 ? 'rgba(255,255,255,0.88)' : 'var(--d-color-accent)'),
             }}
           />
         )}

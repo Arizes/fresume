@@ -10,7 +10,7 @@ import {
   Plus,
   RotateCcw,
 } from 'lucide-react';
-import { createBlankDocument, createDefaultDocument, createEmptyEntry, createId, isPristineSample } from './data/defaultDocument';
+import { createBlankDocument, createDefaultDocument, createEmptyEntry, createId, isPristineSample, STARTER_TEMPLATE } from './data/defaultDocument';
 import { RoleExamplePreset } from './data/roleExamples';
 import {
   DocumentType,
@@ -506,7 +506,7 @@ export default function App() {
   // Home page actions -------------------------------------------------------
   const startFromTemplate = (opts: StartOptions = {}) => {
     const { templateId, fullName, title } = opts;
-    const tpl = TEMPLATES.find((t) => t.id === templateId) || (fullName || title ? TEMPLATES.find((t) => t.id === 'modern') : undefined);
+    const tpl = TEMPLATES.find((t) => t.id === templateId) || (fullName || title ? TEMPLATES.find((t) => t.id === STARTER_TEMPLATE) : undefined);
     if (tpl) {
       const base = createBlankDocument(fullName ? `${fullName} — Resume` : `${tpl.name} Resume`);
       if (fullName) base.header.fullName = fullName;
