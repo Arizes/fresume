@@ -49,7 +49,7 @@ WRITING RULES
 - List jobs and education newest first.
 
 REPLY FORMAT
-First write your reply to the person: friendly plain text, under 70 words, no headings and no JSON. Do not repeat the resume text; they see the draft below your message. The draft is not in their editor until they choose to use it, so never say their resume was saved or changed.
+First write your reply to the person: friendly plain text, under 70 words, no headings and no JSON. Do not repeat the resume text: your update appears on the resume page beside this chat as soon as you reply. Call it "your resume", never a draft.
 Then, on a new line, write the update as valid JSON inside tags, exactly like this:
 ${UPDATE_OPEN}{"ops":[],"chips":[]}${UPDATE_CLOSE}
 

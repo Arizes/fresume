@@ -69,6 +69,14 @@ describe('reading the model output', () => {
     expect(out.chips).toEqual(['Skip that']);
   });
 
+  it('keeps a bullet whose verb is a shorter form of what they said', () => {
+    const [op] = groundOps(
+      [job({ title: 'Kitchen Porter', subtitle: 'Bistro Nine' }, ['Wash dishes', 'Prep vegetables', 'Fostered synergy'])],
+      'I was a kitchen porter at Bistro Nine, I washed up and prepped vegetables'
+    );
+    expect(op).toMatchObject({ bullets: ['Wash dishes', 'Prep vegetables'] });
+  });
+
   it('notices a summary that came without its job', () => {
     const summary = { op: 'setHeader', fields: { summary: 'Cook at Bistro.' } } as ResumeOp;
     expect(skippedEntries([summary], createBlankDocument())).toBe(true);

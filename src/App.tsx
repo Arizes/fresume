@@ -911,7 +911,7 @@ export default function App() {
           role="status"
           className="no-print fixed bottom-20 left-1/2 xl:bottom-5 z-50 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 py-1.5 pl-4 pr-1.5 text-sm font-medium text-white shadow-xl"
         >
-          Your draft is in the editor.
+          Your resume is updated.
           <button
             type="button"
             onClick={() => {

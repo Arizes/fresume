@@ -25,7 +25,7 @@ export const TemplatePicker: React.FC<TemplatePickerProps> = ({ doc, editorTempl
   ].flatMap((id) => TEMPLATES.find((t) => t.id === id) ?? []);
 
   return (
-    <div role="group" aria-label="Template for this draft" className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label="Template" className="flex flex-wrap gap-1.5">
       {options.map((tpl) => {
         const active = tpl.id === doc.templateId;
         return (
@@ -45,6 +45,50 @@ export const TemplatePicker: React.FC<TemplatePickerProps> = ({ doc, editorTempl
         );
       })}
     </div>
+  );
+};
+
+const MissingList: React.FC<{ missing: string[] }> = ({ missing }) => (
+  <>
+    <p className="mt-1 text-sm text-slate-600">Still missing, if you want to add it:</p>
+    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700">
+      {missing.slice(0, 6).map((item) => (
+        <li key={item} className="flex items-baseline gap-2">
+          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 -translate-y-px rounded-full bg-teal-600" />
+          {item}
+        </li>
+      ))}
+      {missing.length > 6 && <li>and {missing.length - 6} more</li>}
+    </ul>
+  </>
+);
+
+interface LiveCardProps extends TemplatePickerProps {
+  /** Shows the page, on screens where the chat covers it. */
+  onView?: () => void;
+}
+
+/** Under the newest reply while the chat writes straight to the open resume. */
+export const LiveCard: React.FC<LiveCardProps> = ({ doc, editorTemplate, onChange, onView }) => {
+  const missing = useMemo(() => missingDetails(doc), [doc]);
+  return (
+    <section aria-label="Your resume" className="space-y-4 border-t border-slate-200 pt-4">
+      {missing.length > 0 ? (
+        <MissingList missing={missing} />
+      ) : (
+        <p className="text-sm text-slate-600">All the main sections are filled in. Read it through before you send it.</p>
+      )}
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-slate-700">Template</p>
+        <TemplatePicker doc={doc} editorTemplate={editorTemplate} onChange={onChange} />
+      </div>
+      {onView && (
+        <button type="button" onClick={onView} className={primaryButton}>
+          <Eye className="h-4 w-4" aria-hidden="true" />
+          See my resume
+        </button>
+      )}
+    </section>
   );
 };
 
@@ -77,18 +121,7 @@ export const DraftCard: React.FC<DraftCardProps> = ({ doc, editorTemplate, onCha
         <div>
           <h3 className="text-base font-semibold text-slate-900">Your resume draft</h3>
           {missing.length > 0 ? (
-            <>
-              <p className="mt-1 text-sm text-slate-600">Still missing, if you want to add it:</p>
-              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700">
-                {missing.slice(0, 6).map((item) => (
-                  <li key={item} className="flex items-baseline gap-2">
-                    <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 -translate-y-px rounded-full bg-teal-600" />
-                    {item}
-                  </li>
-                ))}
-                {missing.length > 6 && <li>and {missing.length - 6} more</li>}
-              </ul>
-            </>
+            <MissingList missing={missing} />
           ) : (
             <p className="mt-1 text-sm text-slate-600">All the main sections are filled in. Read it through before you use it.</p>
           )}

@@ -2,10 +2,10 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, Check, RotateCcw, Settings, Square, X } from 'lucide-react';
 import { ResumeDocument } from '../../types/resume';
 import { loadAiConfig, saveAiConfig } from '../../utils/aiEngine';
-import { draftAsNewDocument, isBlankResume } from '../../utils/assistant/draft';
+import { blankDraftFrom, draftAsNewDocument, isBlankResume } from '../../utils/assistant/draft';
 import { ASSISTANT_LIMITS } from '../../utils/assistant/prompt';
 import { AssistantSettings, providerLabel } from './AssistantSettings';
-import { DraftCard, primaryButton, secondaryButton, TemplatePicker } from './DraftView';
+import { DraftCard, LiveCard, primaryButton, secondaryButton, TemplatePicker } from './DraftView';
 import { ScaledResume } from './ScaledResume';
 import { saveChat, useAssistantChat } from './useAssistantChat';
 
@@ -64,14 +64,21 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
   onTrackEvent,
 }) => {
   const [aiConfig, setAiConfig] = useState(loadAiConfig);
-  const chat = useAssistantChat(doc, aiConfig, onTrackEvent);
-  const { messages, draft, streaming, error } = chat;
+  const chat = useAssistantChat(doc, aiConfig, onReplaceDoc, onTrackEvent);
+  const { messages, draft, live, streaming, error } = chat;
+  const [firstTemplate] = useState(doc.templateId);
+  const target = live ? 'resume' : 'draft';
   const [input, setInput] = useState('');
   const [view, setView] = useState<'chat' | 'draft'>('chat');
   const [confirming, setConfirming] = useState<'apply' | 'reset' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
   const docked = dockWidth !== null;
+  // The docked panel rests small. Hovering grows it, and using it keeps it grown until a click or focus elsewhere.
+  const [hovered, setHovered] = useState(false);
+  const [engaged, setEngaged] = useState(false);
+  const expanded = hovered || engaged;
+  const panelRef = useRef<HTMLElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -108,6 +115,25 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
     seenRequest.current = focusRequest;
     if (open) inputRef.current?.focus();
   }, [focusRequest, open]);
+
+  useEffect(() => {
+    if (!engaged) return;
+    const onOutside = (e: Event) => {
+      if (e.target instanceof Node && !panelRef.current?.contains(e.target)) setEngaged(false);
+    };
+    document.addEventListener('pointerdown', onOutside, true);
+    document.addEventListener('focusin', onOutside);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside, true);
+      document.removeEventListener('focusin', onOutside);
+    };
+  }, [engaged]);
+
+  useEffect(() => {
+    if (open && docked) return;
+    setHovered(false);
+    setEngaged(false);
+  }, [open, docked]);
 
   // Follow the conversation as it grows, unless the person has scrolled up to read.
   const empty = messages.length === 0 && !busy;
@@ -198,6 +224,10 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
     chat.reset();
     onCreateDoc(created);
     finish('new');
+  };
+
+  const startNewResume = () => {
+    onCreateDoc(draftAsNewDocument(blankDraftFrom(doc)));
   };
 
   const requestUse = () => {
@@ -291,19 +321,21 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
                 <h3 className="max-w-[20ch] text-2xl font-semibold leading-tight tracking-tight text-balance @lg:text-[28px]">
                   Tell me about your work. I’ll write the resume.
                 </h3>
-                <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-slate-600">
-                  Use your own words, in any order. I’ll ask about anything important that’s missing, and only use facts you give me.
-                </p>
+                {(!docked || expanded) && (
+                  <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-slate-600">
+                    Use your own words, in any order. I’ll ask about anything important that’s missing, and only use facts you give me.
+                  </p>
+                )}
               </div>
               {!blank && doc.type === 'resume' && (
                 <p className="text-sm text-slate-600">
-                  {draft ? 'Starting with a blank page. ' : `Starting from “${doc.title}”. `}
+                  {draft ? 'Starting with a blank page. ' : `I’ll write in “${doc.title}”, the resume that’s open. `}
                   <button
                     type="button"
-                    onClick={draft ? chat.discardDraft : chat.startBlank}
+                    onClick={draft ? chat.discardDraft : startNewResume}
                     className="rounded py-1 font-semibold text-teal-800 underline underline-offset-2 hover:text-teal-950 focus-visible:outline-2 focus-visible:outline-teal-600 cursor-pointer"
                   >
-                    {draft ? `Use “${doc.title}” instead` : 'Start with a blank page instead'}
+                    {draft ? `Use “${doc.title}” instead` : 'Start a new resume instead'}
                   </button>
                 </p>
               )}
@@ -340,7 +372,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
                     </div>
                     {m.stopped && (
                       <p className="mt-2 text-sm text-slate-600">
-                        Stopped before the draft was updated.{' '}
+                        Stopped before the {target} was updated.{' '}
                         {m === lastMessage && !busy && (
                           <button type="button" onClick={retry} className="rounded font-semibold text-teal-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-teal-600 cursor-pointer">
                             Try again
@@ -355,7 +387,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
                       <details className="mt-2 text-sm text-slate-600">
                         <summary className="inline-flex cursor-pointer items-center gap-1.5 rounded py-1 font-medium text-teal-800 focus-visible:outline-2 focus-visible:outline-teal-600">
                           <Check className="h-4 w-4" aria-hidden="true" />
-                          {m.changes.length === 1 ? '1 change to your draft' : `${m.changes.length} changes to your draft`}
+                          {m.changes.length === 1 ? `1 change to your ${target}` : `${m.changes.length} changes to your ${target}`}
                         </summary>
                         <ul className="mt-1 space-y-0.5 pl-[22px]">
                           {m.changes.map((c, i) => (
@@ -377,7 +409,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
                     <span aria-hidden="true" className="assistant-typing">
                       <i /><i /><i />
                     </span>
-                    {streaming ? 'Writing your draft' : 'Reading what you wrote'}
+                    {streaming ? `Updating your ${target}` : 'Reading what you wrote'}
                   </p>
                 </li>
               )}
@@ -389,6 +421,17 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     Try again
                   </button>
+                </li>
+              )}
+
+              {live && !busy && messages.some((m) => m.changes?.length) && (
+                <li>
+                  <LiveCard
+                    doc={doc}
+                    editorTemplate={firstTemplate}
+                    onChange={(update) => onReplaceDoc({ ...update(doc), updatedAt: new Date().toISOString() })}
+                    onView={docked ? undefined : onClose}
+                  />
                 </li>
               )}
 
@@ -419,7 +462,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
               ? `Keep it and save the draft as a new resume, or replace it.${
                   draft && draft.baseUpdatedAt !== doc.updatedAt ? ' You have edited it since this draft was started, and those edits are not in the draft.' : ''
                 } If you replace it, Undo in the top bar brings it back.`
-              : 'This clears the chat and any draft you have not used. The resume in your editor stays as it is.'}
+              : `This clears the chat${draft ? ' and the draft you have not used' : ''}. The ${doc.type === 'resume' ? 'resume' : 'document'} in your editor stays as it is.`}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {confirming === 'apply' ? (
@@ -504,7 +547,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
           <p id="assistant-note" className={`mt-2 text-xs leading-relaxed ${tooLong ? 'font-medium text-rose-700' : 'text-slate-600'}`}>
             {tooLong
               ? `That is ${(input.length - ASSISTANT_LIMITS.messageChars).toLocaleString()} characters too long. Send it in parts.`
-              : `Your messages and draft are sent to ${ownProvider ? providerLabel(aiConfig.provider) : 'Fresumey’s AI service'} to write the reply. AI makes mistakes, so check the draft.`}
+              : `Your messages and ${target} are sent to ${ownProvider ? providerLabel(aiConfig.provider) : 'Fresumey’s AI service'} to write the reply. AI makes mistakes, so check the result.`}
           </p>
         </form>
       )}
@@ -516,12 +559,22 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
     if (!open) return null;
     return (
       <aside
+        ref={panelRef}
         aria-labelledby="assistant-title"
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        onPointerDown={() => setEngaged(true)}
+        onFocus={() => setEngaged(true)}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && confirming) closeConfirm();
         }}
-        style={{ width: dockWidth }}
-        className="no-print fixed bottom-4 right-4 top-20 z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-[0_12px_32px_-16px_rgba(38,66,89,0.35)]"
+        style={{
+          width: expanded ? dockWidth : dockWidth - 60,
+          height: expanded ? 'calc(100dvh - 6rem)' : 'min(560px, 72dvh, calc(100dvh - 6rem))',
+        }}
+        className={`no-print fixed bottom-4 right-4 z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-[0_12px_32px_-16px_rgba(38,66,89,0.35)] transition-[width,height] duration-200 ease-out motion-reduce:transition-none ${
+          expanded ? 'delay-75' : 'delay-200'
+        }`}
       >
         {body}
       </aside>

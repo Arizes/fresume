@@ -229,7 +229,7 @@ export function runLocalAssistantTurn(
       reason: `${explicitTemplate.name} (${explicitTemplate.category}) — ${explicitTemplate.description}`,
     });
     return {
-      reply: `I switched your draft to the **${explicitTemplate.name}** template (${explicitTemplate.category}). It shows in your draft below.`,
+      reply: `I switched your resume to the **${explicitTemplate.name}** template (${explicitTemplate.category}).`,
       ops,
       followUps: ['Want to adjust your summary or add another section after switching?'],
       chips: ['Recommend 3 templates', 'Rewrite my summary', 'Review my resume'],
@@ -242,7 +242,7 @@ export function runLocalAssistantTurn(
     const recs = recommendTemplatesForDoc(doc, msg);
     return {
       reply:
-        'Based on your target role and content density, here are the **3 best-fit templates**. Pick one under your draft.',
+        'Based on your target role and content density, here are the **3 best-fit templates**. Pick one below.',
       ops: [],
       templateRecommendations: recs,
       followUps: ['Want me to tailor your summary or bullets to match the template style?'],
@@ -499,7 +499,7 @@ export function runLocalAssistantTurn(
 
   if (ops.length > 0) {
     return {
-      reply: `Got it — I added this to your draft: ${notes.join(', ')}.\n\n${followUp}`,
+      reply: `Got it — I added this to your resume: ${notes.join(', ')}.\n\n${followUp}`,
       ops,
       followUps: [followUp],
       chips: chips.slice(0, 4),
