@@ -25,6 +25,7 @@ import { applyTemplate } from '../utils/applyTemplate';
 import { analyzeResumeAts, generateBulletSuggestions } from '../utils/atsAnalyzer';
 import { CoverLetterTone, generateTailoredCoverLetter } from '../utils/careerToolkit';
 import { buildPlainTextResume } from '../utils/exporters';
+import { SpellingCheck } from './SpellingCheck';
 import { extractResumeTextFromFile } from '../utils/fileImporter';
 import { analyzeJobMatch } from '../utils/jobMatcher';
 import { parseRawResumeText } from '../utils/textImporter';
@@ -448,6 +449,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                         <Wand2 className="h-3.5 w-3.5" /> Auto-Fix: Switch to Strict Single-Column ATS
                       </button>
                     )}
+
+                    <SpellingCheck key={doc.id} doc={doc} onChangeDoc={onChangeDoc} onNotify={onNotify} />
 
                     {/* Detailed Checks */}
                     <div className="space-y-2">

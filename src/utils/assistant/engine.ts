@@ -58,18 +58,23 @@ export function toRequestMessages(history: ChatMessage[]): AssistantRequestMessa
   return kept;
 }
 
-async function askHosted(
-  resume: string,
-  messages: AssistantRequestMessage[],
+/** True when the person set up their own AI account, which is then used instead of Fresumey's. */
+export function usesOwnProvider(config: AiProviderConfig): boolean {
+  return config.provider === 'ollama' || (config.provider !== 'local' && Boolean(config.apiKey.trim()));
+}
+
+export async function askHosted(
+  path: '/api/assistant' | '/api/proofread',
+  body: object,
   signal: AbortSignal,
-  onRaw: (raw: string) => void
+  onRaw: (raw: string) => void = () => {}
 ): Promise<string> {
   let res: Response;
   try {
-    res = await fetch('/api/assistant', {
+    res = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, resume }),
+      body: JSON.stringify(body),
       signal,
     });
   } catch (err) {
@@ -77,8 +82,8 @@ async function askHosted(
     throw new AssistantError('offline');
   }
   if (!res.ok || !res.body || !res.headers.get('Content-Type')?.includes('text/event-stream')) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    const code = body?.error;
+    const failure = (await res.json().catch(() => null)) as { error?: string } | null;
+    const code = failure?.error;
     if (code && Object.hasOwn(ERROR_TEXT, code)) throw new AssistantError(code as AssistantErrorCode);
     // A plain static host has no API and answers with a 404 or the app's own HTML.
     throw new AssistantError(res.ok || res.status === 404 || res.status === 405 ? 'not_configured' : 'failed');
@@ -143,11 +148,8 @@ export async function runAssistantTurn(req: AssistantTurnRequest): Promise<Assis
     throw new AssistantError('too_long');
   }
 
-  const ownProvider =
-    aiConfig.provider === 'ollama' || (aiConfig.provider !== 'local' && Boolean(aiConfig.apiKey.trim()));
-
   let turn: AssistantTurn;
-  if (ownProvider) {
+  if (usesOwnProvider(aiConfig)) {
     let raw: string;
     try {
       raw = await callLlmChat(aiConfig, {
@@ -167,7 +169,7 @@ export async function runAssistantTurn(req: AssistantTurnRequest): Promise<Assis
   } else {
     try {
       const ask = async () =>
-        fromRaw(await askHosted(resume, messages, signal, (raw) => onText(visibleReply(raw))));
+        fromRaw(await askHosted('/api/assistant', { messages, resume }, signal, (raw) => onText(visibleReply(raw))));
       turn = await ask();
       if (skippedEntries(turn.ops, draft)) {
         const second = await ask().catch((err) => {

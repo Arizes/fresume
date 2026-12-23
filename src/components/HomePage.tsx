@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Link2 } from 'lucide-react';
 import { TEMPLATES } from '../data/presets';
-import { createDefaultDocument } from '../data/defaultDocument';
+import { createDefaultDocument, STARTER_TEMPLATE } from '../data/defaultDocument';
 import { ResumeDocument, TemplateDefinition, TemplateId } from '../types/resume';
 import { ResumeCanvas } from './ResumeCanvas';
 import { BrandMark } from './BrandMark';
@@ -22,7 +22,7 @@ interface HomePageProps {
 
 const NOOP = () => {};
 const GITHUB_URL = 'https://github.com/Arizes/fresume';
-const HERO_TEMPLATES: TemplateId[] = ['modern', 'combined', 'executive', 'minimalist', 'creative'];
+const HERO_TEMPLATES: TemplateId[] = [STARTER_TEMPLATE, 'executive', 'minimalist', 'modern', 'creative'];
 const CATEGORIES = ['All', 'Classic', 'Modern', 'Creative', 'Technical', 'Executive'] as const;
 
 function docForTemplate(base: ResumeDocument, tpl: TemplateDefinition): ResumeDocument {
@@ -321,7 +321,7 @@ const CLAIMS = [
   ['Bring the resume you already have.', 'PDF, Word or plain text, read inside your browser and sorted into sections.'],
   ['Check it against the job post.', 'Paste a job description to get an ATS score and the keywords you are missing.'],
   ['Write the cover letter here too.', 'A matching letter in the same template, plus a tracker for every application.'],
-  ['Your data stays on your computer.', 'Saved in this browser. No account and no copy on our servers. Only the optional AI chat sends text out, to write its replies.'],
+  ['Your data stays on your computer.', 'Saved in this browser. No account and no copy on our servers. Only the optional AI chat and spelling check send text out, to do their work.'],
 ];
 
 const FAQ = [
@@ -360,7 +360,7 @@ export const HomePage: React.FC<HomePageProps> = ({ hasWork, onStart, onContinue
   const base = useMemo(() => createDefaultDocument('resume', 'Preview'), []);
   const [name, setName] = useState('');
   const [title, setTitle] = useState('');
-  const [heroTpl, setHeroTpl] = useState<TemplateId>('modern');
+  const [heroTpl, setHeroTpl] = useState<TemplateId>(STARTER_TEMPLATE);
   const [stage, setStage] = useState(0);
   const [closingName, setClosingName] = useState('');
   useReveal();
