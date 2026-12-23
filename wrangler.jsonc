@@ -12,10 +12,12 @@
   // The resume chat runs on Workers AI. No API key is needed.
   "ai": { "binding": "AI" },
   "vars": { "ASSISTANT_MODEL": "@cf/openai/gpt-oss-120b" },
-  // Each visitor can send 10 chat messages and look up 30 logos a minute.
+  // Each visitor can send 10 chat messages, search companies 60 times and load 200 logos a minute.
+  // Each company search shows up to five logos.
   "ratelimits": [
     { "name": "ASSISTANT_LIMITER", "namespace_id": "7301", "simple": { "limit": 10, "period": 60 } },
-    { "name": "LOGO_LIMITER", "namespace_id": "7302", "simple": { "limit": 30, "period": 60 } }
+    { "name": "LOGO_LIMITER", "namespace_id": "7302", "simple": { "limit": 200, "period": 60 } },
+    { "name": "COMPANY_LIMITER", "namespace_id": "7303", "simple": { "limit": 60, "period": 60 } }
   ],
   // Serve only on fresumey.com — no *.workers.dev or preview URLs.
   "workers_dev": false,

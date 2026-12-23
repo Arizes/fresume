@@ -1,12 +1,14 @@
 import { readSseData } from '../src/utils/assistant/output';
 import { ASSISTANT_LIMITS, AssistantRequestMessage, buildAssistantPrompt } from '../src/utils/assistant/prompt';
 import { cleanDomain } from '../src/utils/companyLink';
+import { COMPANY_QUERY_MAX, readCompanies } from '../src/utils/companySearch';
 import { PROOFREAD_LIMITS, PROOFREAD_PROMPT, proofreadMessage } from '../src/utils/proofread/prompt';
 
 /**
  * The Worker behind fresumey.com. Static files are served by the assets binding; this script
  * only answers POST /api/assistant (the resume chat) and POST /api/proofread (the spelling check),
- * which both run on Cloudflare Workers AI, and GET /api/logo (a company's public website icon).
+ * which both run on Cloudflare Workers AI, GET /api/logo (a company's public website icon)
+ * and GET /api/company (company names and their websites).
  * Workers AI is reached through a binding, so there is no API key to store or leak.
  */
 
@@ -20,6 +22,7 @@ interface Env {
   ASSISTANT_MODEL?: string;
   ASSISTANT_LIMITER?: RateLimiter;
   LOGO_LIMITER?: RateLimiter;
+  COMPANY_LIMITER?: RateLimiter;
 }
 
 const MAX_BODY_BYTES = 200_000;
@@ -174,6 +177,27 @@ const MAX_LOGO_BYTES = 300_000;
 // SVG is left out: it can carry scripts, and this response comes from the site's own address.
 const LOGO_TYPES = /^image\/(?:png|jpeg|gif|webp|x-icon|vnd\.microsoft\.icon)\b/;
 
+interface Icon {
+  type: string;
+  image: ArrayBuffer;
+  /** In pixels. Only read from PNG files, which is what the service sends; 0 for others. */
+  width: number;
+}
+
+/** One website's icon, or null when it has none. */
+async function fetchIcon(host: string): Promise<Icon | null> {
+  const res = await fetch(`https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(host)}`, {
+    signal: AbortSignal.timeout(6000),
+  });
+  // The service answers 404, with a grey globe, when a site has no icon.
+  if (res.status === 404) return null;
+  const type = res.headers.get('Content-Type') ?? '';
+  const image = await res.arrayBuffer();
+  if (!res.ok || !LOGO_TYPES.test(type) || image.byteLength > MAX_LOGO_BYTES) throw new Error(`Icon service: ${res.status} ${type}`);
+  const isPng = image.byteLength > 24 && new DataView(image).getUint32(0) === 0x89504e47;
+  return { type, image, width: isPng ? new DataView(image).getUint32(16) : 0 };
+}
+
 /** Fetches a website's icon here, so the visitor's browser never contacts the icon service. */
 async function handleLogo(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'GET') return fail(405, 'failed', { Allow: 'GET' });
@@ -189,19 +213,51 @@ async function handleLogo(request: Request, env: Env): Promise<Response> {
   }
 
   try {
-    const res = await fetch(`https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(domain)}`, {
-      signal: AbortSignal.timeout(6000),
-    });
-    // The service answers 404, with a grey globe, when a site has no icon.
-    if (res.status === 404) return fail(404, 'no_logo');
-    const type = res.headers.get('Content-Type') ?? '';
-    const image = await res.arrayBuffer();
-    if (!res.ok || !LOGO_TYPES.test(type) || image.byteLength > MAX_LOGO_BYTES) throw new Error(`Icon service: ${res.status} ${type}`);
-    return new Response(image, {
-      headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' },
+    // Some sites only have an icon, or a sharp one, at their www address.
+    const found = await Promise.allSettled([fetchIcon(domain), fetchIcon(`www.${domain}`)]);
+    const icons = found.flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : []));
+    if (!icons.length) {
+      const failed = found.find((r) => r.status === 'rejected');
+      if (failed) throw failed.reason;
+      return fail(404, 'no_logo');
+    }
+    const best = icons.reduce((a, b) => (b.width > a.width ? b : a));
+    return new Response(best.image, {
+      headers: { 'Content-Type': best.type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' },
     });
   } catch (err) {
     console.error('logo lookup failed', err);
+    return fail(502, 'failed');
+  }
+}
+
+/**
+ * Finds companies by name, for the suggestions under a job. The lookup service is free and needs no
+ * key, but comes without a guarantee; the editor works the same without its answers.
+ */
+async function handleCompany(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'GET') return fail(405, 'failed', { Allow: 'GET' });
+  const site = request.headers.get('Sec-Fetch-Site');
+  if (site && site !== 'same-origin') return fail(403, 'failed');
+  const query = (new URL(request.url).searchParams.get('q') ?? '').trim();
+  if (query.length < 2 || query.length > COMPANY_QUERY_MAX) return fail(400, 'failed');
+
+  if (env.COMPANY_LIMITER) {
+    const key = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    const { success } = await env.COMPANY_LIMITER.limit({ key });
+    if (!success) return fail(429, 'rate_limited', { 'Retry-After': '60' });
+  }
+
+  try {
+    const res = await fetch(`https://autocomplete.clearbit.com/v1/companies/suggest?query=${encodeURIComponent(query)}`, {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) throw new Error(`Company service: ${res.status}`);
+    return Response.json(readCompanies(await res.json()), {
+      headers: { 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' },
+    });
+  } catch (err) {
+    console.error('company lookup failed', err);
     return fail(502, 'failed');
   }
 }
@@ -211,6 +267,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === '/api/assistant') return handleAi(request, env, readChat);
     if (pathname === '/api/proofread') return handleAi(request, env, readProofread);
+    if (pathname === '/api/company') return handleCompany(request, env);
     if (pathname === '/api/logo') return handleLogo(request, env);
     if (pathname.startsWith('/api/')) return fail(404, 'failed');
     return env.ASSETS.fetch(request);

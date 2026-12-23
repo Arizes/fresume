@@ -121,6 +121,21 @@ describe('logo endpoint', () => {
     expect(fetcher.mock.calls[0][0]).toBe('https://www.google.com/s2/favicons?sz=128&domain=acme.com');
   });
 
+  it('uses the sharper of the plain and the www icon', async () => {
+    const png = (width: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, ...Array(12).fill(0), 0, 0, 0, width, ...Array(8).fill(0)]);
+    const answers = new Map<string, Response>();
+    vi.stubGlobal('fetch', async (url: string) => answers.get(new URL(url).searchParams.get('domain')!)!);
+    const icon = (width: number) => new Response(png(width), { headers: { 'Content-Type': 'image/png' } });
+    const width = async () => new Uint8Array(await (await worker.fetch(look('acme.com'), env())).arrayBuffer())[19];
+
+    answers.set('acme.com', icon(16)).set('www.acme.com', icon(128));
+    expect(await width()).toBe(128);
+    answers.set('acme.com', icon(48)).set('www.acme.com', icon(32));
+    expect(await width()).toBe(48);
+    answers.set('acme.com', new Response('x', { status: 404 })).set('www.acme.com', icon(64));
+    expect(await width()).toBe(64);
+  });
+
   it.each([
     ['a site without an icon', 404, 'image/png', 'x', 404],
     ['a picture that can carry scripts', 200, 'image/svg+xml', '<svg/>', 502],
@@ -141,6 +156,44 @@ describe('logo endpoint', () => {
     ['too many lookups', look('acme.com'), { LOGO_LIMITER: { limit: async () => ({ success: false }) } }, 429],
   ])('refuses %s without fetching', async (_name, request, over, status) => {
     const fetcher = upstream(200, 'image/png');
+    expect((await worker.fetch(request, env(over))).status).toBe(status);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe('company endpoint', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const find = (q: string, init: RequestInit = {}) => new Request(`https://example.test/api/company?q=${encodeURIComponent(q)}`, init);
+  const upstream = (respond: () => Response) => {
+    const fetcher = vi.fn(async (_url: string) => respond());
+    vi.stubGlobal('fetch', fetcher);
+    return fetcher;
+  };
+
+  it('returns names and websites only', async () => {
+    const fetcher = upstream(() => Response.json([{ name: 'Acme & Sons', domain: 'acme.com', logo: 'https://track.example/x' }]));
+    const res = await worker.fetch(find('Acme & Sons'), env());
+    expect(await res.json()).toEqual([{ name: 'Acme & Sons', domain: 'acme.com' }]);
+    expect(fetcher.mock.calls[0][0]).toBe('https://autocomplete.clearbit.com/v1/companies/suggest?query=Acme%20%26%20Sons');
+  });
+
+  it.each([
+    ['is down', () => new Response('x', { status: 500 })],
+    ['answers with a page', () => new Response('<html>')],
+  ])('reports a failure when the service %s', async (_name, respond) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    upstream(respond);
+    expect((await worker.fetch(find('Acme'), env())).status).toBe(502);
+  });
+
+  it.each([
+    ['one letter', find('A'), {}, 400],
+    ['a very long name', find('x'.repeat(81)), {}, 400],
+    ['another website', find('Acme', { headers: { 'Sec-Fetch-Site': 'cross-site' } }), {}, 403],
+    ['a POST', find('Acme', { method: 'POST' }), {}, 405],
+    ['too many searches', find('Acme'), { COMPANY_LIMITER: { limit: async () => ({ success: false }) } }, 429],
+  ])('refuses %s without searching', async (_name, request, over, status) => {
+    const fetcher = upstream(() => Response.json([]));
     expect((await worker.fetch(request, env(over))).status).toBe(status);
     expect(fetcher).not.toHaveBeenCalled();
   });

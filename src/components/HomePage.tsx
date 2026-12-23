@@ -305,13 +305,13 @@ const CLAIMS = [
   ['Bring the resume you already have.', 'PDF, Word or plain text, read inside your browser and sorted into sections.'],
   ['Check it against the job post.', 'Paste a job description to get an ATS score and the keywords you are missing.'],
   ['Write the cover letter here too.', 'A matching letter in the same template, plus a tracker for every application.'],
-  ['Your data stays on your computer.', 'Saved in this browser. No account and no copy on our servers. Only the optional AI chat and spelling check send text out, to do their work.'],
+  ['Your data stays on your computer.', 'Saved in this browser. No account and no copy on our servers. Only the optional AI chat and spelling check send your text out, and company names are looked up to find logos.'],
 ];
 
 const FAQ = [
   ['Is it really free?', 'Yes. Fresumey is open source under the MIT license. Every template, the PDF and Word downloads, the ATS checker and the cover letter tools cost nothing, and there is no paid tier to upgrade to.'],
   ['Do I need an account?', 'No. Open the editor and start typing. There is no sign-up, email or password anywhere in Fresumey.'],
-  ['Where is my resume saved?', 'In your browser’s local storage on this device. It is only sent anywhere if you use the AI Assistant, which passes your messages and resume to an AI service to write its reply and does not store them. Clearing your browser data deletes it, so use Export → JSON now and then to keep a backup you can import later.'],
+  ['Where is my resume saved?', 'In your browser’s local storage on this device. It is only sent anywhere if you use the AI Assistant, which passes your messages and resume to an AI service to write its reply and does not store them. The names of companies and schools on it are looked up to suggest their logo and website; turn that off with Layout → Show Company Logos. Clearing your browser data deletes it, so use Export → JSON now and then to keep a backup you can import later.'],
   ['Will it get past applicant tracking systems?', 'The PDF keeps real, selectable text, and the single-column templates are the safest choice for strict systems. The ATS score is an estimate to help you improve the resume, not a promise from any employer’s software.'],
   ['Can I import my old resume?', 'Yes: PDF, DOCX, TXT or Markdown. It is read in your browser and placed into a new resume, so the one you are working on is never overwritten. Scanned PDFs have no text to read; upload the Word file or paste the text instead.'],
   ['Can I see the code?', 'Yes. The whole project is on GitHub. You can read it, report a problem, or run your own copy.'],

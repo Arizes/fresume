@@ -46,8 +46,10 @@ import {
 } from '../types/resume';
 import { isBlankEntry, stripHtmlClean } from '../utils/assistant/protocol';
 import { entryLogo, websiteUrl } from '../utils/companyLink';
+import { withoutCompany } from '../utils/companySearch';
 import { contrastRatio, readableOnWhite } from '../utils/contrast';
 import { formatDateRange } from '../utils/dateFormat';
+import { CompanyField } from './CompanyField';
 import { CompanyLinkPopup } from './CompanyLinkPopup';
 import { EditableField } from './EditableField';
 import { InterestIcon } from './InterestIcon';
@@ -1043,14 +1045,14 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
     /**
      * Makes a field a link when `active`: the company name, or the title when there is no company.
-     * The <a> stays while inactive, so typing the first letter doesn't rebuild the field and lose the cursor.
+     * While editing, the <a> is always there: adding it later would rebuild the field and lose the cursor.
      */
     const withLink = (entry: SectionEntry, active: boolean, field: React.ReactNode) => {
       const href = websiteUrl(entry.url);
-      if (!href) return field;
+      if (!href && readOnly) return field;
       // Sizes for the title row; they do nothing around the company name.
       const size = `min-w-0 ${template.entry === 'leader' ? '' : 'flex-1'}`;
-      if (!active) return <a className={size}>{field}</a>;
+      if (!active || !href) return <a className={size}>{field}</a>;
       return (
         <a
           href={href}
@@ -1066,6 +1068,16 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       );
     };
 
+    /** Adds company suggestions to the name while editing a job or school, unless logos are switched off. */
+    const withCompanyField = (entry: SectionEntry, field: React.ReactNode) =>
+      readOnly || !isTimeline || doc.layout.showLogos === false ? (
+        field
+      ) : (
+        <CompanyField entry={entry} onChangeEntry={(updater) => updateEntry(sectionType, entry.id, updater)}>
+          {field}
+        </CompanyField>
+      );
+
     return (
       <div className="flex flex-col" style={{ gap: 'calc(var(--d-content-spacing) * 0.8)' }}>
         {entries.map((entry, entryIdx) => {
@@ -1074,6 +1086,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           const hasBullets = (entry.bullets || []).some((x) => stripHtmlClean(x));
           const logo = entryLogo(entry);
           const hasCompany = Boolean((entry.subtitle || '').trim());
+          const href = websiteUrl(entry.url);
           const toggleLinkPopup = () => setEditingLinkKey(editingLinkKey === dateKey ? null : dateKey);
           const dates = (formattedDates || (isTimeline && !readOnly)) && (
                   // Only positioned while its popup is open: browsers write positioned elements into the
@@ -1209,7 +1222,12 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 <CompanyLinkPopup
                   entry={entry}
                   noun={noun}
-                  onChange={(fields) => updateEntry(sectionType, entry.id, (e) => ({ ...e, ...fields }))}
+                  onChange={(fields) =>
+                    updateEntry(sectionType, entry.id, (e) => {
+                      const next = { ...e, ...fields, logoFor: undefined, logoAsk: undefined };
+                      return next.url || next.logoDataUrl ? next : withoutCompany(next);
+                    })
+                  }
                   onClose={() => setEditingLinkKey(null)}
                 />
               )}
@@ -1260,18 +1278,21 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   </div>
 
                   <div className="text-slate-700">
-                    {withLink(
+                    {withCompanyField(
                       entry,
-                      hasCompany,
-                      <EditableField
-                        tag="span"
-                        value={entry.subtitle || ''}
-                        onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, subtitle: v }))}
-                        richText={false}
-                        readOnly={readOnly}
-                        placeholder={sectionType === 'education' ? 'School' : sectionType === 'experience' ? 'Company' : 'Organization'}
-                        className="font-medium"
-                      />
+                      withLink(
+                        entry,
+                        hasCompany,
+                        <EditableField
+                          tag="span"
+                          value={entry.subtitle || ''}
+                          onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, subtitle: v }))}
+                          richText={false}
+                          readOnly={readOnly}
+                          placeholder={sectionType === 'education' ? 'School' : sectionType === 'experience' ? 'Company' : 'Organization'}
+                          className="font-medium"
+                        />
+                      )
                     )}
                     {isTimeline && entry.location !== undefined && (!readOnly || entry.location) && (
                       <>
@@ -1298,6 +1319,25 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                           placeholder="GPA (or similar)"
                         />
                       </>
+                    )}
+                    {!readOnly && entry.logoAsk && href && (
+                      <span className="no-print ml-2 inline-flex flex-wrap items-center gap-x-1.5 rounded bg-teal-50 px-1.5 text-[11px] text-slate-700">
+                        {new URL(href).hostname.replace(/^www\./, '')} added. Right {noun}?
+                        <button
+                          type="button"
+                          onClick={() => updateEntry(sectionType, entry.id, (e) => ({ ...e, logoAsk: undefined }))}
+                          className="font-semibold text-teal-800 hover:underline cursor-pointer"
+                        >
+                          Yes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateEntry(sectionType, entry.id, withoutCompany)}
+                          className="font-semibold text-rose-700 hover:underline cursor-pointer"
+                        >
+                          No, remove
+                        </button>
+                      </span>
                     )}
                     {!readOnly && !showLogos && (
                       <button

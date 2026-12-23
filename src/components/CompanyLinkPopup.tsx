@@ -48,9 +48,9 @@ export const CompanyLinkPopup: React.FC<CompanyLinkPopupProps> = ({ entry, noun,
   }, []);
 
   const applyLogo = async (blob: Blob) => {
-    const { dataUrl, small } = await readLogo(blob);
+    const { dataUrl, size } = await readLogo(blob);
     onChange({ logoDataUrl: dataUrl });
-    setMessage(small ? 'This logo is small, so it may print a little soft. Upload a sharper one if you have it.' : null);
+    setMessage(size < 64 ? 'This logo is small, so it may print a little soft. Upload a sharper one if you have it.' : null);
   };
 
   const lookUp = async () => {
@@ -149,7 +149,7 @@ export const CompanyLinkPopup: React.FC<CompanyLinkPopupProps> = ({ entry, noun,
         </button>
       )}
       <p className="mt-2 text-[11px] text-slate-500">
-        The name becomes a link in your PDF and Word file. Finding a logo sends only the web address.
+        The name becomes a link in your PDF and Word file. Finding a logo sends only the web address or company name.
       </p>
     </div>
   );
