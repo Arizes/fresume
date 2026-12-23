@@ -624,7 +624,7 @@ export function recommendTemplatesForDoc(
   if (isTech) {
     recs.push({
       templateId: 'precision',
-      reason: 'Thin lines and an even layout that suit technical roles.',
+      reason: 'A large, sharp name and a strict, even layout that suit technical roles.',
     });
     recs.push({
       templateId: 'tech',
@@ -632,16 +632,16 @@ export function recommendTemplatesForDoc(
     });
     recs.push({
       templateId: 'modern',
-      reason: 'Clean and simple, with nothing that gets in the way of your projects.',
+      reason: 'A large name beside a bright bar, with plenty of room for your projects.',
     });
   } else if (isCreative) {
     recs.push({
       templateId: 'creative',
-      reason: 'A bold colour header with your name in the center.',
+      reason: 'Big display type with bold shapes in the corner.',
     });
     recs.push({
       templateId: 'pulse',
-      reason: 'Friendly rounded type with a slim colour bar.',
+      reason: 'Friendly rounded type on a violet to teal header.',
     });
     recs.push({
       templateId: 'impact',
@@ -650,11 +650,11 @@ export function recommendTemplatesForDoc(
   } else if (isExec) {
     recs.push({
       templateId: 'heritage',
-      reason: 'A classic centered serif that suits leadership roles.',
+      reason: 'A classic centered serif on framed cream paper that suits leadership roles.',
     });
     recs.push({
       templateId: 'executive',
-      reason: 'Formal serif type with a centered name for senior roles.',
+      reason: 'Formal capitals between double lines, all in black, for senior roles.',
     });
     recs.push({
       templateId: 'impact',
@@ -671,12 +671,12 @@ export function recommendTemplatesForDoc(
     });
     recs.push({
       templateId: 'foundation',
-      reason: 'Light lines and clear sections for projects and skills.',
+      reason: 'Thick blue markers make projects and skills easy to find.',
     });
   } else if (expCount >= 4 || skillCount >= 10) {
     recs.push({
       templateId: 'foundation',
-      reason: 'Light lines and room for a long work history.',
+      reason: 'Clear section markers and room for a long work history.',
     });
     recs.push({
       templateId: 'professional',

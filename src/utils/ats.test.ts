@@ -141,3 +141,16 @@ describe('text colours', () => {
     }
   });
 });
+
+describe('template designs', () => {
+  it('gives every template its own header, headings and entry layout', () => {
+    const looks = TEMPLATES.map((t) =>
+      [t.header, t.heading, t.headingSize, t.align, t.entry, t.body, t.page, t.display?.family].join('/')
+    );
+    expect(new Set(looks).size).toBe(TEMPLATES.length);
+    // No heading treatment is used by more than a few templates.
+    for (const t of TEMPLATES) {
+      expect(TEMPLATES.filter((o) => o.header === t.header && o.heading === t.heading).length).toBeLessThanOrEqual(2);
+    }
+  });
+});

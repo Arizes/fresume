@@ -95,6 +95,34 @@
   padding: var(--d-content-spacing) var(--d-page-margin) var(--d-page-margin);
 }
 
+/* Page decoration. Printed as a fixed layer, which browsers repeat on every page. */
+.fresumey-page-decoration {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.fresumey-page-decoration.frame {
+  inset: 14px;
+  border: 1px solid var(--deco-accent);
+  outline: 1px solid var(--deco-accent);
+  outline-offset: -5px;
+}
+.fresumey-page-decoration.rail {
+  right: auto;
+  width: 28px;
+  border-right: 5px solid var(--deco-accent);
+  background: var(--deco-main);
+}
+.fresumey-page-decoration.edges {
+  border-block: 11px solid var(--deco-main);
+}
+.fresumey-page-decoration.edges::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-block: 4px solid var(--deco-accent);
+}
+
 /* Dark-surface inline text contrast */
 .dark-surface [contenteditable="true"]:empty::before {
   color: rgba(255, 255, 255, 0.55);
@@ -171,6 +199,22 @@
 
   .fresumey-body {
     padding-bottom: 0;
+  }
+
+  .fresumey-page-decoration {
+    position: fixed;
+  }
+
+  /* No paper margins here, so repeat the space above and below the sections on every page. */
+  .to-paper-edge .fresumey-single {
+    display: block;
+    margin-top: calc(var(--d-content-spacing) - var(--d-page-edge));
+    padding-block: var(--d-page-edge);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .to-paper-edge .fresumey-single > * + * {
+    margin-top: var(--d-content-spacing);
   }
 
   .fresumey-doc [contenteditable="true"]:hover,

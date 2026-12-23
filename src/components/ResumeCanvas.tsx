@@ -41,6 +41,7 @@ import {
   ResumeDocument,
   SectionEntry,
   SectionType,
+  TemplateHeaderStyle,
   TemplateHeadingStyle,
 } from '../types/resume';
 import { isBlankEntry, stripHtmlClean } from '../utils/assistant/protocol';
@@ -57,6 +58,12 @@ interface ResumeCanvasProps {
   onOpenContactsModal?: () => void;
   readOnly?: boolean;
 }
+
+/** Corner artwork for the `shapes` header: quarter circles, a circle and a square on a 56px grid. */
+const headerShapes = (main: string, accent: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 112"><path d="M0 0h56a56 56 0 0 1-56 56z" fill="${accent}"/><path d="M56 0h56v56H56z" fill="${main}"/><circle cx="84" cy="28" r="16" fill="#fff"/><path d="M112 0h56v56a56 56 0 0 1-56-56z" fill="${accent}" fill-opacity=".35"/><path d="M112 112a56 56 0 0 1 56-56v56z" fill="${main}"/><circle cx="84" cy="84" r="28" fill="${accent}"/></svg>`
+  )}`;
 
 const DEFAULT_AVATAR_SVG = (bg: string, accent: string) =>
   `data:image/svg+xml,${encodeURIComponent(
@@ -117,13 +124,26 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     };
   };
 
+  const inkOn = (color: string) => (contrastRatio('#ffffff', color) >= 4.5 ? '#ffffff' : '#0f172a');
+  const ownFont = doc.fontId === template.defaultFontId;
+  const displayStyle: React.CSSProperties =
+    template.display && ownFont
+      ? {
+          fontFamily: template.display.family,
+          fontWeight: template.display.weight,
+          fontStyle: template.display.italic ? 'italic' : undefined,
+        }
+      : { fontWeight: 700 };
   const mainText = readableOnWhite(theme.main);
   const accentText = readableOnWhite(theme.accent);
 
-  // A page pattern or colour has to reach the paper edge, so those pages print without margins.
+  // Page decoration has to reach the paper edge, so those pages print without paper margins and the
+  // sections keep their own distance instead.
   const hasPageBackground = doc.applyColorToBackground || background.id !== 'none';
   const pageHeightPx = doc.layout.paperSize === 'a4' ? 1123 : 1056;
-  const pageEdgePx = hasPageBackground ? 0 : Math.round(doc.layout.margins * 0.9);
+  const pageEdgePx = Math.round(doc.layout.margins * 0.9);
+  const toPaperEdge = hasPageBackground || Boolean(template.page);
+  const paperColor = template.page === 'frame' && !hasPageBackground ? '#fdf9f0' : '#ffffff';
   // The first page starts at the paper edge so a coloured header can reach it.
   const firstPagePx = pageHeightPx - pageEdgePx;
   const nextPagePx = pageHeightPx - 2 * pageEdgePx;
@@ -139,11 +159,14 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         return box.offsetHeight ? box.offsetTop + box.offsetHeight : 0;
       }));
       // Unfilled fields and sections show in the editor but not on paper.
-      const unprinted = Array.from(el.querySelectorAll('header .print\\:hidden, .fresumey-body .print\\:hidden'), (n) =>
-        n.parentElement?.closest('.print\\:hidden') || getComputedStyle(n).display.startsWith('inline')
-          ? 0
-          : (n as HTMLElement).offsetHeight
-      ).reduce((sum, height) => sum + height, 0);
+      const unprinted = Array.from(el.querySelectorAll(':is(header, .fresumey-body) :is(.print\\:hidden, .no-print)'), (n) => {
+        const { position, display } = getComputedStyle(n);
+        const takesRoom = position !== 'absolute' && (display !== 'inline' && display !== 'none');
+        const alreadyCounted = n.parentElement?.closest('.print\\:hidden, .no-print');
+        // Small inline controls sit beside text; only ones on their own line add height.
+        const besideText = n.tagName === 'SELECT' || n.tagName === 'svg' || n.tagName === 'SPAN';
+        return takesRoom && !alreadyCounted && !besideText ? (n as HTMLElement).offsetHeight : 0;
+      }).reduce((sum, height) => sum + height, 0);
       const h = doc.type === 'resume' ? last - unprinted : el.scrollHeight - doc.layout.margins;
       setPageCount(Math.max(1, 1 + Math.ceil((h - firstPagePx) / nextPagePx)));
     };
@@ -158,12 +181,13 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       ? 'counter(page) "/" counter(pages)'
       : '"Page " counter(page) " of " counter(pages)';
   const pageCss = `@media print {
-    @page { margin: ${pageEdgePx}px 0; ${
+    @page { margin: ${toPaperEdge ? 0 : pageEdgePx}px 0; ${
       doc.layout.showPageNumber && pageCount > 1
         ? `@bottom-right { content: ${pageLabel}; font: 11px sans-serif; color: #64748b; padding-right: ${doc.layout.margins}px; }`
         : ''
     } }
     @page :first { margin-top: 0; }
+    html, body, .print-canvas-wrapper, .min-h-screen { background: ${paperColor} !important; }
   }`;
 
   const sidebarOnLeft = !doc.layout.leftSections.includes('experience') && doc.layout.rightSections.includes('experience');
@@ -178,6 +202,8 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     ['--d-color-main-faint' as string]: theme.faint,
     ['--d-color-text-on-main' as string]: theme.textOnMain,
     ['--d-page-margin' as string]: `${doc.layout.margins}px`,
+    ['--d-page-edge' as string]: `${pageEdgePx}px`,
+    paddingLeft: template.page === 'rail' ? 22 : undefined,
     ['--d-content-spacing' as string]: `${doc.layout.contentSpacing}px`,
     ['--d-font-size-base' as string]: `${doc.typography.fontSize}px`,
     ['--d-word-spacing' as string]: `${doc.typography.wordSpacing}px`,
@@ -188,7 +214,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     lineHeight: doc.typography.lineHeight ?? 1.46,
     backgroundImage: bgImage,
     backgroundSize: background.backgroundSize || 'auto',
-    backgroundColor: doc.applyColorToBackground ? `${theme.main}08` : '#ffffff',
+    backgroundColor: doc.applyColorToBackground ? `${theme.main}08` : paperColor,
   };
 
   const noop = () => {};
@@ -450,12 +476,15 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     (c) => c.alwaysShow || Boolean((doc.header[c.key] as string)?.trim())
   );
 
-  /** Contact details as one line of text: "email | phone | city". */
-  const renderContactList = (centered: boolean, color: string) => {
+  /** Contact details as text: "email | phone | city", or as cells with a line on top. */
+  const renderContactList = (color: string) => {
+    const cells = template.contacts === 'cells';
     return (
       // Only positioned on hover, and no `opacity`: browsers write such text into the PDF out of order.
       <div
-        className={`group/contacts flex flex-wrap gap-x-2 gap-y-0.5 text-[0.93em] hover:relative ${centered ? 'justify-center' : ''}`}
+        className={`group/contacts flex flex-wrap gap-y-1 text-[0.93em] hover:relative ${cells ? 'gap-x-3' : 'gap-x-2'} ${
+          template.align === 'center' ? 'justify-center' : ''
+        }`}
         style={{ color }}
       >
         {visibleContacts.map((item, idx) => {
@@ -463,7 +492,11 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           if (readOnly && !val) return null;
           const separate = Boolean(val) && visibleContacts.slice(idx + 1).some((c) => doc.header[c.key]);
           return (
-            <span key={item.key} className="flex gap-x-2">
+            <span
+              key={item.key}
+              className={cells ? 'flex-auto whitespace-nowrap border-t pt-1' : 'flex gap-x-2'}
+              style={cells ? { borderColor: color } : undefined}
+            >
               <EditableField
                 tag="span"
                 value={val}
@@ -472,7 +505,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 readOnly={readOnly}
                 placeholder={item.placeholder}
               />
-              {idx < visibleContacts.length - 1 && (separate || !readOnly) && (
+              {!cells && idx < visibleContacts.length - 1 && (separate || !readOnly) && (
                 <span className={separate ? '' : 'print:hidden'} style={{ color: `${color}80` }}>
                   |
                 </span>
@@ -558,7 +591,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   };
 
   // =========================================================================
-  // ALL 11 AUTHENTIC SECTION HEADING STYLES (with real icons & decorators)
+  // SECTION HEADINGS
   // =========================================================================
   const renderSectionHeading = (sectionType: SectionType) => {
     const title = doc.sectionTitles[sectionType] || getSectionMeta(sectionType).label;
@@ -568,27 +601,63 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         sectionTitles: { ...prev.sectionTitles, [sectionType]: val },
       }));
 
-    const look: Record<TemplateHeadingStyle, { className: string; style: React.CSSProperties }> = {
-      plain: { className: '', style: { color: accentText } },
-      rule: { className: 'border-b-[1.5px] pb-0.5', style: { color: mainText, borderColor: mainText } },
+    const bar = (color: string, size: string, at: string) => ({
+      backgroundImage: `linear-gradient(${color}, ${color}), linear-gradient(#cbd5e1, #cbd5e1)`,
+      backgroundSize: size,
+      backgroundPosition: at,
+      backgroundRepeat: 'no-repeat',
+    });
+    const fullWidth = doc.layout.singleColumn;
+    const look: Record<TemplateHeadingStyle, { className?: string; style: React.CSSProperties }> = {
+      plain: { style: { color: accentText } },
       'accent-rule': { className: 'border-b-[1.5px] pb-0.5', style: { color: accentText, borderColor: accentText } },
-      hairline: { className: 'border-b border-slate-300 pb-0.5', style: { color: mainText } },
-      'line-above': { className: 'border-t border-slate-400 pt-1.5', style: { color: mainText } },
-      band: { className: 'px-2 py-1', style: { color: mainText, backgroundColor: 'var(--d-color-main-muted)' } },
-      centered: { className: 'border-b border-slate-300 pb-0.5 text-center', style: { color: mainText } },
+      hairline: { className: 'border-b pb-1', style: { color: mainText, borderColor: `${theme.main}55`, fontStyle: 'italic' } },
+      'line-above': { className: 'border-t-2 pt-1', style: { color: mainText, borderColor: mainText } },
+      flanked: {
+        className:
+          "flex items-center gap-4 before:h-px before:flex-1 before:bg-current before:content-[''] after:h-px after:flex-1 after:bg-current after:content-['']",
+        style: { color: accentText },
+      },
+      double: { className: 'pb-0.5 text-center', style: { color: mainText, borderBottom: `4px double ${mainText}` } },
+      centered: { className: 'text-center', style: { color: accentText, fontStyle: template.page || template.body ? undefined : 'italic' } },
+      tag: { className: 'w-fit px-2.5 py-0.5', style: { color: inkOn(theme.main), backgroundColor: theme.main } },
+      solid: { className: 'px-2.5 py-0.5', style: { color: inkOn(theme.main), backgroundColor: theme.main } },
+      'left-bar': { className: 'border-l-[7px] pl-2.5 leading-tight', style: { color: mainText, borderColor: theme.accent } },
+      bleed: {
+        className: 'border-l-[14px] py-1',
+        style: {
+          color: mainText,
+          borderColor: theme.accent,
+          backgroundColor: 'var(--d-color-main-muted)',
+          marginInline: fullWidth ? 'calc(-1 * var(--d-page-margin))' : undefined,
+          paddingLeft: fullWidth ? 'calc(var(--d-page-margin) - 14px)' : 8,
+        },
+      },
+      'two-tone': { className: 'pb-1.5', style: { color: mainText, ...bar(theme.accent, '44px 4px, 100% 1px', '0 100%, 0 100%') } },
+      'tab-above': { className: 'pt-2', style: { color: mainText, ...bar(theme.accent, '56px 5px, 100% 1px', '0 0, 0 0') } },
+      'short-rule': { className: 'pb-1.5', style: { color: mainText, ...bar(theme.accent, '30px 4px, 0 0', '0 100%, 0 0') } },
+      capsule: {
+        className: 'rounded-full px-4 py-1',
+        style: { color: mainText, backgroundImage: `linear-gradient(90deg, ${theme.main}24, ${theme.accent}14)` },
+      },
+      outline: { className: 'w-fit rounded-md border-2 px-2.5 py-px', style: { color: mainText, borderColor: theme.accent } },
+      cursor: {
+        className: "flex items-center gap-2 before:h-[1.05em] before:w-[0.55em] before:bg-[var(--d-color-accent)] before:content-['']",
+        style: { color: mainText },
+      },
     };
-    const { className, style } = look[template.heading];
+    const { className = '', style } = look[template.heading];
 
     return (
-      <div className={`mb-1.5 ${className}`} style={style}>
+      <div key={template.heading} className={`mb-1.5 ${className}`} style={style}>
         <EditableField
           tag="h2"
           value={title}
           onChange={updateTitle}
           richText={false}
           readOnly={readOnly}
-          className="font-bold uppercase"
-          style={{ fontSize: '1.06em' }}
+          className={template.headingSize ? 'leading-tight' : 'uppercase'}
+          style={{ ...displayStyle, fontSize: `${template.headingSize ?? 1.06}em` }}
         />
       </div>
     );
@@ -960,7 +1029,9 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
     // 5. JOBS, EDUCATION, PROJECTS AND OTHER ENTRIES
     const isTimeline = meta?.kind === 'timeline';
-    const datesRight = template.entry === 'dates-right';
+    const datesTop = template.entry === 'dates-top';
+    const datesRight = template.entry === 'leader' || template.entry === 'dates-right';
+    const ruled = template.body === 'ruled';
 
     return (
       <div className="flex flex-col" style={{ gap: 'calc(var(--d-content-spacing) * 0.8)' }}>
@@ -971,7 +1042,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           const dates = (formattedDates || (isTimeline && !readOnly)) && (
                   // Only positioned while its popup is open: browsers write positioned elements into the
                   // PDF after the text around them, which separated the dates from the job.
-                  <div className={`shrink-0 text-[0.94em] text-slate-600 ${!readOnly && editingDateKey === dateKey ? 'relative' : ''}`}>
+                  <div className={`shrink-0 whitespace-nowrap text-[0.94em] text-slate-600 ${!readOnly && editingDateKey === dateKey ? 'relative' : ''}`}>
                     <button
                       type="button"
                       disabled={readOnly}
@@ -998,7 +1069,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                         </div>
                         <div className="space-y-2 text-xs">
                           <label className="block">
-                            <span className="text-slate-500">Start (YYYY-MM)</span>
+                            <span className="block text-slate-500">Start (YYYY-MM)</span>
                             <input
                               type="month"
                               value={entry.startDate || ''}
@@ -1026,7 +1097,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                           </label>
                           {entry.endDate !== 'present' && (
                             <label className="block">
-                              <span className="text-slate-500">End (YYYY-MM)</span>
+                              <span className="block text-slate-500">End (YYYY-MM)</span>
                               <input
                                 type="month"
                                 value={entry.endDate || ''}
@@ -1049,7 +1120,9 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           return (
             <div
               key={entry.id}
-              className={`fresumey-entry group/entry relative ${isBlankEntry(entry) ? 'print:hidden' : ''}`}
+              className={`fresumey-entry group/entry relative ${isBlankEntry(entry) ? 'print:hidden' : ''} ${
+                ruled && entryIdx > 0 ? 'border-t border-slate-200 pt-2.5' : ''
+              }`}
             >
               {!readOnly && (
                 <div className="no-print absolute -right-1 top-5 hidden items-center gap-0.5 rounded-md border border-slate-200 bg-white/95 p-0.5 shadow-sm group-hover/entry:flex">
@@ -1096,7 +1169,8 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 </div>
               )}
 
-              <div className="flex items-baseline justify-between gap-4">
+              {datesTop && dates}
+              <div className={`flex items-baseline justify-between ${template.entry === 'leader' ? 'gap-2' : 'gap-4'}`}>
                 <EditableField
                   tag="h3"
                   value={entry.title}
@@ -1106,9 +1180,12 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   placeholder={
                     sectionType === 'education' ? 'Degree or course' : sectionType === 'experience' ? 'Job title' : 'Title'
                   }
-                  className="min-w-0 flex-1 font-bold leading-snug text-slate-900"
+                  className={`min-w-0 font-bold leading-snug text-slate-900 ${template.entry === 'leader' ? '' : 'flex-1'}`}
                   style={{ fontSize: '1.04em' }}
                 />
+                {template.entry === 'leader' && dates && (
+                  <span aria-hidden className="min-w-6 flex-1 border-b-2 border-dotted border-slate-400" />
+                )}
                 {datesRight && dates}
               </div>
 
@@ -1149,7 +1226,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   </>
                 )}
               </div>
-              {!datesRight && dates}
+              {!datesRight && !datesTop && dates}
 
               {entry.description !== undefined && (!isTimeline || entry.description) && (
                 <EditableField
@@ -1255,7 +1332,8 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     col: ColumnId,
     sectionType: SectionType,
     idx: number,
-    total: number
+    total: number,
+    position = -1
   ) => {
     const isEmpty = (doc.sections[sectionType] || []).every(isBlankEntry);
     if (readOnly && isEmpty) return null;
@@ -1267,6 +1345,10 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       ratingStyle: 'pills' as RatingStyle,
       showIcons: false,
     };
+
+    // `position` counts only filled sections, in a single column.
+    const banded = (template.body === 'zebra' && position % 2 === 0) || (template.body === 'lead' && position === 0);
+    const contentIndent = template.body === 'indent' && position >= 0 ? '7.5em' : undefined;
 
     const isDragTarget = !readOnly && dragOverSection === sectionType && draggedSection?.sectionType !== sectionType;
 
@@ -1290,7 +1372,17 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         onMouseLeave={() => {
           if (!readOnly && openSettingsSection !== sectionType) setActiveSection(null);
         }}
-        className={`fresumey-section-block group/section relative rounded-lg transition-all ${
+        style={
+          banded
+            ? {
+                marginInline: 'calc(-1 * var(--d-page-margin))',
+                padding: `${template.body === 'lead' ? '0' : '10px'} var(--d-page-margin) 12px`,
+                marginTop: template.body === 'lead' ? 'calc(-1 * var(--d-content-spacing))' : undefined,
+                backgroundColor: 'var(--d-color-main-muted)',
+              }
+            : undefined
+        }
+        className={`fresumey-section-block group/section relative ${banded ? '' : 'rounded-lg'} transition-all ${
           isEmpty ? 'print:hidden' : ''
         } ${isDragTarget ? 'ring-2 ring-teal-500 ring-offset-2' : ''}`}
       >
@@ -1427,7 +1519,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         )}
 
         {renderSectionHeading(sectionType)}
-        {renderSectionContent(sectionType)}
+        <div style={{ paddingLeft: contentIndent }}>{renderSectionContent(sectionType)}</div>
       </section>
     );
   };
@@ -1594,12 +1686,17 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       return <div className="flex-1">{renderCoverLetterBody()}</div>;
     }
     const { leftSections: left, rightSections: right, singleColumn } = doc.layout;
-    const block = (col: ColumnId, list: SectionType[], i: number) =>
-      i < list.length ? renderSectionBlock(col, list[i], i, list.length) : null;
+    let position = -1;
+    const block = (col: ColumnId, list: SectionType[], i: number) => {
+      if (i >= list.length) return null;
+      const filled = singleColumn && !(doc.sections[list[i]] || []).every(isBlankEntry);
+      if (filled) position += 1;
+      return renderSectionBlock(col, list[i], i, list.length, filled ? position : -1);
+    };
 
     if (singleColumn) {
       return (
-        <div className="fresumey-body flex flex-1 flex-col" style={{ gap: sectionGap }}>
+        <div className="fresumey-body fresumey-single flex flex-1 flex-col" style={{ gap: sectionGap }}>
           {/* Alternates between the two lists; `visibleSections` follows the same order. */}
           {Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [
             block('left', left, i),
@@ -1627,16 +1724,39 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   };
 
   const renderHeader = () => {
-    const { header, align, nameColor, nameCaps } = template;
-    const centered = align === 'center';
-    const onDark = header === 'dark';
-    const darkInk = contrastRatio('#ffffff', theme.main) >= 4.5 ? '#ffffff' : '#0f172a';
-    const ink = onDark ? darkInk : '#334155';
-    const name = onDark ? darkInk : { main: mainText, accent: accentText, ink: '#0f172a' }[nameColor];
-    const contacts = renderContactList(centered, ink);
+    const { header, nameCaps } = template;
+    const centered = template.align === 'center';
+    const strip = header === 'strip';
+    const solid =
+      header === 'accent-block'
+        ? accentText
+        : header === 'gradient'
+          ? mainText
+          : header === 'grid' || header === 'window' || strip
+            ? theme.main
+            : null;
+    const solidInk = solid ? inkOn(solid) : '';
+    const ink = solid && !strip ? solidInk : '#334155';
+    const accentOnSolid = solid && contrastRatio(theme.accent, solid) >= 4.5 ? theme.accent : solidInk;
+    const name = solid
+      ? template.nameColor === 'accent'
+        ? accentOnSolid
+        : solidInk
+      : { main: mainText, accent: accentText, ink: '#0f172a' }[template.nameColor];
+    const nameLength = Math.max(1, doc.header.fullName.length);
+    const nameSize = template.nameSize * Math.min(1, Math.max(0.72, 22 / nameLength));
 
-    const text = (
-      <div className={`min-w-0 flex-1 ${centered ? 'text-center' : ''}`}>
+    const hasPhoto = doc.layout.showPhoto && Boolean(doc.header.photoDataUrl);
+    const photo = doc.layout.showPhoto && (
+      // The placeholder silhouette is only a hint while editing; it never prints.
+      <div className={`${centered ? 'flex justify-center' : ''} ${doc.header.photoDataUrl ? '' : 'print:hidden'}`}>
+        {renderPhoto(solid ? solidInk : theme.main)}
+      </div>
+    );
+    const row = `flex gap-5 ${centered ? 'flex-col-reverse items-stretch' : 'items-start'}`;
+
+    const nameAndTitle = (
+      <>
         <EditableField
           tag="h1"
           value={doc.header.fullName}
@@ -1644,8 +1764,8 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           richText={false}
           readOnly={readOnly}
           placeholder="Your Full Name"
-          className={`font-bold leading-tight ${nameCaps ? 'uppercase' : ''}`}
-          style={{ fontSize: nameCaps ? '1.9em' : '2.1em', color: name }}
+          className={nameCaps ? 'uppercase' : ''}
+          style={{ ...displayStyle, fontSize: `${nameSize}em`, lineHeight: 1.12, color: name }}
         />
         {doc.layout.showTitle && (
           <EditableField
@@ -1655,51 +1775,109 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             richText={false}
             readOnly={readOnly}
             placeholder="Professional Title"
-            className="font-medium"
-            style={{ fontSize: '1.15em', color: ink }}
+            className="mt-0.5 font-medium"
+            style={{ fontSize: '1.15em', color: strip ? solidInk : solid || template.nameColor === 'accent' ? ink : accentText }}
           />
         )}
-        {header === 'contact-lines' ? (
-          <div className="mt-2 border-y border-slate-300 py-1">{contacts}</div>
-        ) : (
-          <div className="mt-1">{contacts}</div>
-        )}
-        {doc.layout.showSummary && doc.type === 'resume' && (
-          <EditableField
-            tag="p"
-            value={doc.header.summary}
-            onChange={(v) => updateHeader('summary', v)}
-            onFocusElement={onFocusRichElement}
-            readOnly={readOnly}
-            placeholder="Two or three sentences about what you do and what you are good at."
-            className={`mt-2.5 ${centered ? 'text-pretty' : ''}`}
-            style={{ color: ink }}
-          />
-        )}
-      </div>
+        {header === 'underbar' && <div aria-hidden className="mt-2 h-[5px] w-16" style={{ backgroundColor: theme.accent }} />}
+      </>
+    );
+    const contacts = renderContactList(ink);
+    const summary = doc.layout.showSummary && doc.type === 'resume' && (
+      <EditableField
+        tag="p"
+        value={doc.header.summary}
+        onChange={(v) => updateHeader('summary', v)}
+        onFocusElement={onFocusRichElement}
+        readOnly={readOnly}
+        placeholder="Two or three sentences about what you do and what you are good at."
+        className={`mt-2.5 ${centered ? 'text-pretty' : ''}`}
+        style={{ color: ink }}
+      />
     );
 
-    const boxed = header === 'dark' || header === 'tint';
+    const side = 'var(--d-page-margin)';
+    const top = 'calc(var(--d-page-margin) * 0.9)';
+    if (strip) {
+      return (
+        <header>
+          <div className={`dark-surface ${row}`} style={{ padding: `${top} ${side} 16px`, backgroundColor: solid ?? undefined }}>
+            <div className={`min-w-0 flex-1 ${centered ? 'text-center' : ''}`}>{nameAndTitle}</div>
+            {photo}
+          </div>
+          <div style={{ padding: `7px ${side}`, backgroundColor: 'var(--d-color-main-muted)' }}>{contacts}</div>
+          <div style={{ padding: `0 ${side}` }}>{summary}</div>
+        </header>
+      );
+    }
+
+    const boxes: Partial<Record<TemplateHeaderStyle, React.CSSProperties>> = {
+      tint: { paddingBottom: template.body === 'lead' ? 14 : 20, backgroundColor: 'var(--d-color-main-muted)' },
+      'accent-block': { paddingBottom: 20, backgroundColor: accentText },
+      gradient: {
+        paddingBottom: 24,
+        backgroundImage: `linear-gradient(100deg, ${mainText} 25%, ${accentText})`,
+        borderBottomRightRadius: 84,
+      },
+      grid: {
+        paddingBottom: 20,
+        backgroundColor: theme.main,
+        backgroundImage: `linear-gradient(${solidInk}14 1px, transparent 1px), linear-gradient(90deg, ${solidInk}14 1px, transparent 1px)`,
+        backgroundSize: '17px 17px',
+      },
+      window: {
+        margin: '22px 22px 0',
+        paddingTop: 20,
+        paddingRight: 'calc(var(--d-page-margin) - 22px)',
+        paddingBottom: 20,
+        paddingLeft: 'calc(var(--d-page-margin) - 22px)',
+        borderRadius: 12,
+        backgroundColor: theme.main,
+      },
+      stripes: {
+        paddingBottom: 30,
+        backgroundImage: `linear-gradient(${theme.main}, ${theme.main}), linear-gradient(${theme.accent}, ${theme.accent})`,
+        backgroundSize: '100% 9px, 100% 4px',
+        backgroundPosition: '0 calc(100% - 8px), 0 100%',
+        backgroundRepeat: 'no-repeat',
+      },
+      shapes: {
+        // A background, so nothing but the text itself ends up in the PDF's text.
+        backgroundImage: `url("${headerShapes(theme.main, theme.accent)}")`,
+        backgroundPosition: '100% 0',
+        backgroundSize: '168px 112px',
+        backgroundRepeat: 'no-repeat',
+      },
+    };
+    const inner: Partial<Record<TemplateHeaderStyle, React.CSSProperties>> = {
+      'double-rule': { borderBlock: `5px double ${mainText}`, padding: '14px 0' },
+      bar: { borderLeft: `10px solid ${theme.main}`, paddingLeft: 18 },
+    };
+
     return (
       <header
-        className={onDark ? 'dark-surface' : ''}
+        className={solid ? 'dark-surface' : ''}
         style={{
-          padding: `calc(var(--d-page-margin) * ${header === 'top-bar' ? 0.7 : 0.9}) var(--d-page-margin) ${boxed ? 'calc(var(--d-page-margin) * 0.5)' : '0'}`,
-          borderTop: header === 'top-bar' ? `8px solid ${theme.main}` : undefined,
-          backgroundColor: onDark ? 'var(--d-color-main)' : header === 'tint' ? 'var(--d-color-main-muted)' : undefined,
+          // Separate paddings only: React drops sides when a template switch removes one of a mixed set.
+          paddingTop: top,
+          paddingRight: side,
+          paddingBottom: 0,
+          paddingLeft:
+            template.body === 'indent' && doc.layout.singleColumn && doc.type === 'resume' ? `calc(${side} + 7.5em)` : side,
+          ...(header === 'shapes' && hasPhoto ? null : boxes[header]),
         }}
       >
-        <div
-          className={`flex gap-5 ${centered ? 'flex-col-reverse items-stretch' : 'items-start'} ${header === 'rule' ? 'border-b-2 pb-3' : ''}`}
-          style={header === 'rule' ? { borderColor: mainText } : undefined}
-        >
-          {text}
-          {/* The placeholder silhouette is only a hint while editing; it never prints. */}
-          {doc.layout.showPhoto && (
-            <div className={`${centered ? 'flex justify-center' : ''} ${doc.header.photoDataUrl ? '' : 'print:hidden'}`}>
-              {renderPhoto(onDark ? darkInk : theme.main)}
-            </div>
-          )}
+        <div key={header} className={row} style={inner[header]}>
+          <div className={`min-w-0 flex-1 ${centered ? 'text-center' : ''}`}>
+            <div style={header === 'shapes' && !hasPhoto ? { paddingRight: 140, minHeight: 72 } : undefined}>{nameAndTitle}</div>
+            {header === 'contact-lines' ? (
+              <div className="mt-2 border-y border-slate-300 py-1">{contacts}</div>
+            ) : (
+              <div className={template.contacts === 'cells' ? 'mt-3' : 'mt-1.5'}>{contacts}</div>
+            )}
+            {summary}
+          </div>
+          {photo}
         </div>
       </header>
     );
@@ -1711,12 +1889,21 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       className={`fresumey-doc paper-${doc.layout.paperSize} ${
         hasPageBackground ? 'has-page-background' : ''
       } ${
+        toPaperEdge ? 'to-paper-edge' : ''
+      } ${
         readOnly ? 'is-preview' : 'mx-auto rounded-sm shadow-2xl ring-1 ring-slate-900/5'
       } flex flex-col`}
       style={canvasStyle}
       onClick={readOnly ? noop : undefined}
     >
-      {!readOnly && !hasPageBackground && <style>{pageCss}</style>}
+      {!readOnly && <style>{pageCss}</style>}
+      {template.page && (
+        <div
+          aria-hidden
+          className={`fresumey-page-decoration ${template.page}`}
+          style={{ ['--deco-main' as string]: theme.main, ['--deco-accent' as string]: theme.accent }}
+        />
+      )}
       {renderHeader()}
       {renderBody()}
 
