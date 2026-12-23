@@ -19,7 +19,7 @@ export const AssistantSettings: React.FC<{
   config: AiProviderConfig;
   onChange: (patch: Partial<AiProviderConfig>) => void;
 }> = ({ config, onChange }) => (
-  <div id="assistant-settings" className="max-h-[50%] shrink-0 overflow-y-auto border-b border-slate-200 bg-slate-50 px-4 py-4 sm:px-6">
+  <div id="assistant-settings" className="max-h-[50%] shrink-0 overflow-y-auto border-b border-slate-200 bg-slate-50 px-4 py-4 @lg:px-6">
     <fieldset>
       <legend className="text-sm font-semibold text-slate-900">Which AI should write?</legend>
       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -44,7 +44,7 @@ export const AssistantSettings: React.FC<{
     {config.provider === 'local' ? (
       <p className="mt-2 text-sm text-slate-600">Free, with nothing to set up. Pick another one only if you have your own account there.</p>
     ) : (
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="mt-3 grid gap-3 @lg:grid-cols-2">
         {config.provider === 'ollama' ? (
           <label className="text-sm font-medium text-slate-700">
             Ollama address
@@ -66,7 +66,7 @@ export const AssistantSettings: React.FC<{
           Model
           <input type="text" className={field} value={config.model} onChange={(e) => onChange({ model: e.target.value })} />
         </label>
-        <p className="text-sm text-slate-600 sm:col-span-2">
+        <p className="text-sm text-slate-600 @lg:col-span-2">
           {config.provider === 'ollama'
             ? 'Messages go to the Ollama app on your computer.'
             : `Your key is saved in this browser and sent only to ${providerLabel(config.provider)}. Without a key, Fresumey AI answers.`}

@@ -61,7 +61,7 @@ export const DraftCard: React.FC<DraftCardProps> = ({ doc, editorTemplate, onCha
   return (
     <section
       aria-label="Your resume draft"
-      className="grid grid-cols-[96px_1fr] gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_8px_24px_-12px_rgba(51,85,110,0.25)] sm:grid-cols-[212px_1fr] sm:gap-5"
+      className="grid grid-cols-[96px_1fr] gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_8px_24px_-12px_rgba(51,85,110,0.25)] @lg:grid-cols-[212px_1fr] @lg:gap-5"
     >
       {/* The page has buttons of its own, so it is inert and the "View draft" button covers keyboards. */}
       <div
