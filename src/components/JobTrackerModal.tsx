@@ -223,7 +223,7 @@ export const JobTrackerModal: React.FC<JobTrackerModalProps> = ({
               <Briefcase className="mb-3 h-10 w-10 text-teal-600/70" />
               <h3 className="text-sm font-bold text-slate-900">Your Job Pipeline is Empty</h3>
               <p className="mt-1 max-w-md text-xs text-slate-500">
-                Candidates who tailor separate resumes per role double their interview rate. Add a job posting to track status, compute live ATS match scores, and spin up matched resumes &amp; cover letters.
+                Keep a separate resume for each role. Add a job posting to track status, compute live ATS match scores, and spin up matched resumes &amp; cover letters.
               </p>
               <button
                 type="button"

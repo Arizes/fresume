@@ -382,7 +382,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 {showAtsPlainText ? (
                   <div className="space-y-2">
                     <div className="rounded-lg bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
-                      This is the exact linear text layer ATS systems extract from your Fresumey PDF.
+                      {doc.layout.singleColumn
+                        ? 'Your resume as plain text, in the order software reads it. Check that nothing is missing.'
+                        : 'Your resume as plain text. With two columns, some systems mix the sidebar into your work history instead of reading it in this order.'}
                     </div>
                     <pre className="panel-scroll max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[10.5px] leading-relaxed text-slate-700">
                       {plainTextPreview}

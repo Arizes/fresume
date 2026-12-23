@@ -1508,7 +1508,9 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   }`}
                 >
                 {(formattedDates || (isTimeline && !readOnly)) && (
-                  <div className="relative">
+                  // Only positioned while its popup is open: browsers write positioned elements into the
+                  // PDF after the text around them, which separated the dates from the job.
+                  <div className={!readOnly && editingDateKey === dateKey ? 'relative' : undefined}>
                     <button
                       type="button"
                       disabled={readOnly}
