@@ -1,6 +1,7 @@
 import { isBlankEntry } from './assistant/protocol';
 import { ResumeDocument, SectionEntry, SectionType } from '../types/resume';
 import { analyzeJobMatch, resumeShowsJobTitle } from './jobMatcher';
+import { hasMeasurableNumber, startsWithStrongVerb } from './bulletQuality';
 import { visibleSections } from './sectionOrder';
 import { isSectionHeading } from './textImporter';
 
@@ -38,14 +39,6 @@ export interface BulletSuggestion {
   issue: string;
   suggested: string;
 }
-
-const STRONG_VERBS = [
-  'architected', 'accelerated', 'automated', 'built', 'created', 'delivered', 'designed',
-  'developed', 'drove', 'engineered', 'established', 'expanded', 'improved', 'increased',
-  'launched', 'led', 'migrated', 'optimized', 'orchestrated', 'pioneered', 'reduced',
-  'scaled', 'shipped', 'spearheaded', 'streamlined', 'transformed', 'mentored', 'managed',
-  'implemented', 'resolved', 'cut', 'boosted', 'generated', 'saved', 'owned', 'directed',
-];
 
 const WEAK_STARTERS: Array<[RegExp, string, string]> = [
   [/^responsible for\s+/i, 'Spearheaded ', 'Avoid passive "Responsible for" — start with an action verb.'],
@@ -127,11 +120,10 @@ export function analyzeResumeAts(doc: ResumeDocument): AtsReport {
         if (!plain) continue;
         allTextParts.push(plain);
         totalBullets++;
-        if (/\d+%|\$\d+|\d+\+|\d+x|\d+\s*(k|m|b|ms|sec|min|hours|users|clients|engineers|days)/i.test(plain)) {
+        if (hasMeasurableNumber(plain)) {
           quantifiedBullets++;
         }
-        const firstWord = plain.split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, '');
-        if (STRONG_VERBS.includes(firstWord)) {
+        if (startsWithStrongVerb(plain)) {
           strongVerbBullets++;
         }
       }
@@ -453,8 +445,7 @@ export function generateBulletSuggestions(doc: ResumeDocument): BulletSuggestion
         }
 
         // Check missing quantification on long bullets
-        const hasMetric = /\d+%|\$\d+|\d+\+|\d+x|\d+\s*(k|m|ms|users|clients|engineers|days|hours)/i.test(plain);
-        if (!hasMetric && plain.length > 30 && plain.search(PLACEHOLDER) === -1) {
+        if (!hasMeasurableNumber(plain) && plain.length > 30 && plain.search(PLACEHOLDER) === -1) {
           suggestions.push({
             sectionType: sec,
             entryId: entry.id,

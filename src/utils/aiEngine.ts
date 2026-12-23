@@ -1,4 +1,5 @@
 import { AiProviderConfig, ResumeDocument, SectionType } from '../types/resume';
+import { hasMeasurableNumber } from './bulletQuality';
 import { analyzeJobMatch } from './jobMatcher';
 
 export const STORAGE_AI_CONFIG_KEY = 'fresume_ai_provider_v1';
@@ -138,10 +139,7 @@ function buildLocalRewriteProposals(
         }
 
         // Add quantification prompt if no number exists
-        const hasMetric = /\d+%|\$\d+|\d+\+|\d+x|\d+\s*(k|m|ms|users|clients|engineers|days|hours)/i.test(
-          improved
-        );
-        if (!hasMetric) {
+        if (!hasMeasurableNumber(improved)) {
           improved = `${improved.replace(/\.$/, '')}, driving [X]% measurable improvement.`;
           reasons.push('Added [X]% metric placeholder for recruiter impact');
         }

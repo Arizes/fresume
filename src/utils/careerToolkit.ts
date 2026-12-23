@@ -1,4 +1,5 @@
 import { CoverLetterData, ExperienceLevel, ResumeDocument } from '../types/resume';
+import { hasMeasurableNumber } from './bulletQuality';
 import { estimateResumeExperienceYears } from './jobMatcher';
 
 export type BulletTag = 'High Impact' | 'ATS-Friendly' | 'Leadership Signal' | 'Technical Depth';
@@ -47,7 +48,7 @@ function getQuantifiedHighlights(doc: ResumeDocument, limit = 3): string[] {
       }
     }
   }
-  const quantified = allBullets.filter((b) => /\d+%|\$\d+|\d+\+|\d+x|\d+\s*(k|m|ms|users|clients|engineers)/i.test(b));
+  const quantified = allBullets.filter(hasMeasurableNumber);
   return (quantified.length > 0 ? quantified : allBullets).slice(0, limit);
 }
 
