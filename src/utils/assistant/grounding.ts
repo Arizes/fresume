@@ -41,7 +41,7 @@ export class Source {
   private readonly numbers = new Set<number>();
   private readonly words: Set<string>;
   private readonly years: Set<string>;
-  private stems?: Set<string>;
+  private stems?: string[];
 
   constructor(text: string, now = new Date()) {
     this.text = text.toLowerCase();
@@ -121,8 +121,10 @@ export class Source {
   overlap(value: string): number {
     const stems = (value.toLowerCase().match(/[\p{L}\d]{4,}/gu) ?? []).map((w) => w.slice(0, 5));
     if (stems.length === 0) return 1;
-    this.stems ??= new Set([...this.words].map((w) => w.slice(0, 5)));
-    return stems.filter((s) => this.stems!.has(s)).length / stems.length;
+    this.stems ??= [...new Set([...this.words].filter((w) => w.length >= 4).map((w) => w.slice(0, 5)))];
+    // Either may be the shorter form: "wash" and "washed", "cook" and "cooking".
+    const said = (s: string) => this.stems!.some((w) => w.startsWith(s) || s.startsWith(w));
+    return stems.filter(said).length / stems.length;
   }
 
   /**

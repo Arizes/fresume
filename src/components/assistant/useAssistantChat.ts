@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createId } from '../../data/defaultDocument';
 import { ChatMessage } from '../../types/assistant';
 import { AiProviderConfig, ResumeDocument } from '../../types/resume';
-import { baseForDraft, blankDraftFrom, ResumeDraft } from '../../utils/assistant/draft';
+import { baseForDraft, ResumeDraft } from '../../utils/assistant/draft';
 import { AssistantError, runAssistantTurn } from '../../utils/assistant/engine';
 import { applyOps } from '../../utils/assistant/protocol';
 
@@ -55,6 +55,8 @@ function message(role: ChatMessage['role'], content: string, extra: Partial<Chat
 export function useAssistantChat(
   doc: ResumeDocument,
   aiConfig: AiProviderConfig,
+  /** Puts an updated resume on the page. */
+  onUpdateDoc: (doc: ResumeDocument) => void,
   onTrackEvent: (name: string, meta?: Record<string, string | number>) => void
 ) {
   const [{ messages, draft }, setChat] = useState<SavedChat>(() => loadChat(doc.id));
@@ -63,6 +65,12 @@ export function useAssistantChat(
   const [error, setError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const request = useRef<AbortController | null>(null);
+  const latest = useRef({ doc, onUpdateDoc });
+  useEffect(() => {
+    latest.current = { doc, onUpdateDoc };
+  });
+  /** Replies write straight to the open resume. A cover letter has no resume to write to, so it gets a draft. */
+  const live = doc.type === 'resume' && !draft;
 
   useEffect(() => saveChat(doc.id, { messages, draft }), [doc.id, messages, draft]);
   useEffect(() => () => request.current?.abort(), []);
@@ -91,13 +99,23 @@ export function useAssistantChat(
       });
       if (controller.signal.aborted) return;
 
-      const { doc: nextDoc, diffs } = applyOps(working, turn.ops);
+      // The person may have edited the page while the reply was being written, so build on what is there now.
+      const { doc: nextDoc, diffs } = applyOps(live ? latest.current.doc : working, turn.ops);
       const reply = message('assistant', turn.reply, {
         phase: turn.phase,
         chips: turn.chips,
         fallbackNote: turn.fallbackNote,
         changes: diffs.map((d) => d.label),
       });
+      if (live) {
+        if (diffs.length > 0) {
+          latest.current.onUpdateDoc({ ...nextDoc, updatedAt: new Date().toISOString() });
+          if (!history.some((m) => m.changes?.length)) onTrackEvent('ai_assistant_applied', { how: 'live' });
+        }
+        setChat((prev) => ({ ...prev, messages: [...history, reply] }));
+        setAnnouncement(`${turn.reply}${diffs.length > 0 ? ' Your resume was updated.' : ''}`);
+        return;
+      }
       const hasDraft = diffs.length > 0 || Boolean(turn.templateRecommendations?.length);
       setChat((prev) => ({
         messages: [...history, reply],
@@ -153,9 +171,6 @@ export function useAssistantChat(
     setChat((prev) => (prev.draft ? { ...prev, draft: { ...prev.draft, doc: update(prev.draft.doc) } } : prev));
   }, []);
 
-  const startBlank = () =>
-    setChat((prev) => ({ ...prev, draft: { doc: blankDraftFrom(doc), baseUpdatedAt: doc.updatedAt } }));
-
   const discardDraft = () => setChat((prev) => ({ ...prev, draft: null }));
 
   /** Records that the draft reached the editor and returns the finished conversation. */
@@ -166,7 +181,7 @@ export function useAssistantChat(
   };
 
   return {
-    messages, draft, streaming, error, announcement,
-    send, retry, stop, reset, changeDraft, startBlank, discardDraft, markApplied,
+    messages, draft, live, streaming, error, announcement,
+    send, retry, stop, reset, changeDraft, discardDraft, markApplied,
   };
 }

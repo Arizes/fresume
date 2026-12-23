@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowUp,
   BarChart3,
   Columns2,
   Contact,
@@ -51,6 +52,7 @@ function getRouteFromLocation(): AppRoute {
 const STORAGE_DOCS_KEY = 'fresume_documents_v1';
 const STORAGE_ACTIVE_KEY = 'fresume_active_doc_v1';
 const STORAGE_SNIPPETS_KEY = 'fresume_saved_snippets_v1';
+const STORAGE_CHAT_HIDDEN_KEY = 'fresume_chat_hidden_v1';
 const STORAGE_JOBS_KEY = 'fresume_job_applications_v1';
 
 function loadInitialDocs(): ResumeDocument[] {
@@ -115,7 +117,10 @@ export default function App() {
   const [focusedRichEl, setFocusedRichEl] = useState<HTMLElement | null>(null);
   const [contactsModalOpen, setContactsModalOpen] = useState(false);
   const [jobTrackerOpen, setJobTrackerOpen] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
+  /** The chat sits beside the resume from the start, until someone hides it. */
+  const [chatDocked, setChatDocked] = useState(() => localStorage.getItem(STORAGE_CHAT_HIDDEN_KEY) !== '1');
+  const [chatDialogOpen, setChatDialogOpen] = useState(false);
+  const [chatFocusRequest, setChatFocusRequest] = useState(0);
   const [canvasFlash, setCanvasFlash] = useState(false);
   const [zoomMode, setZoomMode] = useState<'auto' | number>('auto');
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
@@ -166,9 +171,44 @@ export default function App() {
   }, []);
 
   const docWidthPx = activeDoc.layout.paperSize === 'a4' ? 794 : 816;
-  const availableWidth = Math.max(320, viewportWidth - 130);
+  const canDockChat = viewportWidth >= 1280;
+  const chatWidth = Math.round(Math.min(460, Math.max(380, viewportWidth * 0.25)));
+  const assistantOpen = canDockChat ? chatDocked : chatDialogOpen;
+  const chatBeside = canDockChat && chatDocked;
+  const availableWidth = Math.max(320, viewportWidth - (chatBeside ? 160 + chatWidth : 130));
   const autoScale = Math.min(1, Number((availableWidth / docWidthPx).toFixed(3)));
   const effectiveScale = zoomMode === 'auto' ? autoScale : zoomMode;
+  // Keep the page centred when there is room, and move it left only as far as the chat needs.
+  const chatPadding = chatBeside
+    ? Math.min(
+        chatWidth + 40,
+        Math.max(16, 96 + docWidthPx * effectiveScale + 2 * (chatWidth + 40) - (viewportWidth - 16))
+      )
+    : undefined;
+
+  const openChat = () => {
+    if (canDockChat) {
+      setChatDocked(true);
+      localStorage.removeItem(STORAGE_CHAT_HIDDEN_KEY);
+    } else {
+      setActiveTopPanel(null);
+      setActiveSidebarTool(null);
+      setChatDialogOpen(true);
+    }
+    setChatFocusRequest((n) => n + 1);
+  };
+  const openChatRef = useRef(openChat);
+  useEffect(() => {
+    openChatRef.current = openChat;
+  });
+  const closeChat = () => {
+    if (canDockChat) {
+      setChatDocked(false);
+      localStorage.setItem(STORAGE_CHAT_HIDDEN_KEY, '1');
+    } else {
+      setChatDialogOpen(false);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -260,14 +300,14 @@ export default function App() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && route === 'editor') {
         e.preventDefault();
-        setAssistantOpen((v) => !v);
+        openChatRef.current();
         return;
       }
       const isEditable =
         document.activeElement?.getAttribute('contenteditable') === 'true' ||
         document.activeElement?.tagName === 'INPUT' ||
         document.activeElement?.tagName === 'TEXTAREA';
-      if (isEditable || assistantOpen || route !== 'editor') return;
+      if (isEditable || chatDialogOpen || route !== 'editor') return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -279,7 +319,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo, route, navigate, assistantOpen]);
+  }, [handleUndo, handleRedo, route, navigate, chatDialogOpen]);
 
   const handleCreateDoc = (
     type: DocumentType,
@@ -542,11 +582,7 @@ export default function App() {
           setJobTrackerOpen(true);
         }}
         assistantOpen={assistantOpen}
-        onOpenAssistant={() => {
-          setActiveTopPanel(null);
-          setActiveSidebarTool(null);
-          setAssistantOpen(true);
-        }}
+        onOpenAssistant={openChat}
         canUndo={historyPast.length > 0}
         canRedo={historyFuture.length > 0}
         onUndo={handleUndo}
@@ -629,7 +665,10 @@ export default function App() {
       />
 
       {/* Workspace Canvas Area */}
-      <main className="print-canvas-wrapper pb-20 pl-20 pr-4 pt-5 sm:pl-24">
+      <main
+        className={`print-canvas-wrapper pl-20 pr-4 pt-5 sm:pl-24 ${canDockChat ? 'pb-20' : 'pb-28'}`}
+        style={{ paddingRight: chatPadding }}
+      >
         <div
           className="no-print mx-auto mb-4 flex flex-wrap items-center justify-between gap-2.5"
           style={{ maxWidth: `${Math.round(docWidthPx * effectiveScale)}px` }}
@@ -830,7 +869,9 @@ export default function App() {
       <AssistantChat
         key={activeDoc.id}
         open={assistantOpen}
-        onClose={() => setAssistantOpen(false)}
+        dockWidth={canDockChat ? chatWidth : null}
+        focusRequest={chatFocusRequest}
+        onClose={closeChat}
         doc={activeDoc}
         onReplaceDoc={(next) => {
           updateActiveDoc(() => next);
@@ -848,13 +889,29 @@ export default function App() {
         onTrackEvent={(name, meta) => trackAnalyticsEvent(name as AnalyticsEventName, meta)}
       />
 
+      {!canDockChat && !chatDialogOpen && (
+        <button
+          type="button"
+          onClick={openChat}
+          aria-haspopup="dialog"
+          className="no-print fixed inset-x-3 bottom-3 z-20 mx-auto flex min-h-14 max-w-xl items-center gap-3 rounded-2xl border border-slate-300 bg-white py-1.5 pl-4 pr-1.5 text-left shadow-[0_8px_24px_-8px_rgba(38,66,89,0.4)] transition hover:border-teal-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 cursor-pointer"
+        >
+          <span className="min-w-0 flex-1 text-[15px] leading-snug text-slate-600">
+            Tell the AI about your work and it writes your resume
+          </span>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white">
+            <ArrowUp className="h-5 w-5" aria-hidden="true" />
+          </span>
+        </button>
+      )}
+
       {/* Gone after any further edit, so its Undo can only ever undo the draft. */}
-      {draftApplied && draftApplied === activeDoc && !toast && !assistantOpen && (
+      {draftApplied && draftApplied === activeDoc && !toast && !chatDialogOpen && (
         <div
           role="status"
-          className="no-print fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 py-1.5 pl-4 pr-1.5 text-sm font-medium text-white shadow-xl"
+          className="no-print fixed bottom-20 left-1/2 xl:bottom-5 z-50 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 py-1.5 pl-4 pr-1.5 text-sm font-medium text-white shadow-xl"
         >
-          Your draft is in the editor.
+          Your resume is updated.
           <button
             type="button"
             onClick={() => {
@@ -869,7 +926,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="no-print fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-xl">
+        <div className="no-print fixed bottom-20 left-1/2 xl:bottom-5 z-50 -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-xl">
           {toast}
         </div>
       )}

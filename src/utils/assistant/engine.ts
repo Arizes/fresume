@@ -192,7 +192,7 @@ function fromRaw(raw: string): AssistantTurn {
   if (parsed.damaged) throw new AssistantError('incomplete');
   if (!parsed.reply && parsed.ops.length === 0) throw new AssistantError('failed');
   return {
-    reply: parsed.reply || 'I updated your draft. Have a look below.',
+    reply: parsed.reply || 'I updated your resume.',
     ops: parsed.ops,
     chips: parsed.chips,
     phase: 'refine',
