@@ -26,23 +26,43 @@ export type TemplateId =
   | 'pulse'
   | 'structure';
 
-/** How the name block is set apart from the rest of the page. */
+/**
+ * Template looks are built only from type, spacing, borders and background colours, so none of it
+ * reaches the text a hiring system reads. Text always runs top to bottom in one order.
+ */
 export type TemplateHeaderStyle =
   | 'plain'
-  | 'rule' // one line under the header
   | 'contact-lines' // thin lines above and below the contact details
-  | 'top-bar' // slim colour bar along the top edge
+  | 'double-rule' // double lines above and below everything
+  | 'stripes' // a thick and a thin stripe under the header
+  | 'underbar' // short accent bar under the title
+  | 'bar' // thick upright bar beside the name
   | 'tint' // pale colour behind the header
-  | 'dark'; // solid colour behind the header
+  | 'accent-block' // solid accent colour
+  | 'gradient' // main to accent, with one round corner
+  | 'grid' // solid colour with faint graph-paper lines
+  | 'window' // rounded dark panel set in from the page edge
+  | 'strip' // solid name block with a pale strip for the contacts
+  | 'shapes'; // geometric shapes in the corner
 
 export type TemplateHeadingStyle =
   | 'plain'
-  | 'rule' // main colour, line below
   | 'accent-rule' // accent colour, line below
   | 'hairline' // thin grey line below
-  | 'line-above'
-  | 'band' // pale strip behind the heading
-  | 'centered';
+  | 'line-above' // strong line above
+  | 'flanked' // centered between two lines
+  | 'double' // centered over a double line
+  | 'centered'
+  | 'tag' // solid label
+  | 'solid' // full-width solid band
+  | 'left-bar'
+  | 'bleed' // pale band that runs off both page edges
+  | 'two-tone' // thin line with a thick accent start
+  | 'tab-above' // the same, above the heading
+  | 'short-rule' // short accent bar below
+  | 'capsule' // rounded pale band
+  | 'outline' // outlined label
+  | 'cursor'; // small accent block in front
 
 export type PaperSize = 'a4' | 'letter';
 export type PictureStyle = 'circle' | 'rounded' | 'square' | 'cut-corner' | 'hexagon';
@@ -246,9 +266,28 @@ export interface TemplateDefinition {
   align: 'left' | 'center';
   header: TemplateHeaderStyle;
   nameColor: 'main' | 'accent' | 'ink';
+  /** Name size relative to the body text. Long names shrink a little. */
+  nameSize: number;
   nameCaps?: boolean;
+  /** Second typeface for the name and headings, used while the template's own font is selected. */
+  display?: { family: string; weight: number; italic?: boolean };
+  /** Contact details in a row with separators, or as cells with a line on top. */
+  contacts?: 'cells';
   heading: TemplateHeadingStyle;
-  entry: 'dates-right' | 'stacked';
+  /** Headings are small capitals unless this gives a size for normal letters. */
+  headingSize?: number;
+  /**
+   * Where the dates go. `leader` draws a dotted line from the title to the date. There is no
+   * dates-in-the-margin option: readers that guess at columns then misplace the headings.
+   */
+  entry: 'dates-right' | 'dates-top' | 'leader' | 'stacked';
+  /**
+   * indent: headings hang to the left of the text. zebra: every other section is tinted.
+   * lead: the first section shares the tinted header. ruled: thin lines between entries.
+   */
+  body?: 'indent' | 'zebra' | 'lead' | 'ruled';
+  /** Decoration repeated on every page. */
+  page?: 'frame' | 'rail' | 'edges';
   bullet: 'disc' | 'dash';
   defaultThemeId: string;
   defaultFontId: string;
