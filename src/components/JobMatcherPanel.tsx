@@ -82,6 +82,7 @@ export const JobMatcherPanel: React.FC<JobMatcherPanelProps> = ({
         updatedAt: new Date().toISOString(),
         targetJobTitle: fix.actionPayload,
         header: { ...prev.header, title: fix.actionPayload! },
+        layout: { ...prev.layout, showTitle: true },
       }));
       onNotify(`Updated headline to "${fix.actionPayload}"`);
     } else if (fix.actionType === 'open-cover-letter') {

@@ -480,8 +480,8 @@ export default function App() {
 
   const handleExportWord = () => {
     exportWordDocument(activeDoc);
-    trackAnalyticsEvent('export_word', { format: 'doc' });
-    notify('Exported Word document (.doc)');
+    trackAnalyticsEvent('export_word', { format: 'docx' });
+    notify('Exported Word document (.docx)');
   };
 
   const handleExportPlainText = () => {

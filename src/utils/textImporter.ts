@@ -70,7 +70,7 @@ const DATE_TOKEN = `(?:${MONTH_WORD}\\s*,?\\s*\\d{4}|${SEASON}\\s+\\d{4}|\\d{1,2
 const PRESENT = '(?:present|current|now|today|ongoing)';
 const RANGE_RE = new RegExp(`(${DATE_TOKEN})\\s*(?:-|–|—|to|until|through|~)\\s*(${DATE_TOKEN}|${PRESENT})`, 'i');
 const SINGLE_DATE_RE = new RegExp(`(?:^|[\\s(|,])(${DATE_TOKEN}|expected\\s+${DATE_TOKEN})(?=$|[\\s)|,.])`, 'i');
-const LOCATION_RE = /^(?:remote|hybrid|on-?site|[A-Z][a-zA-Z.'-]+(?: [A-Z][a-zA-Z.'-]+){0,2},\s*(?:[A-Z]{2,3}|[A-Z][a-z]+(?: [A-Z][a-z]+)?)(?:,\s*(?:USA|US|U\.S\.A?\.?|United States|Canada|UK|United Kingdom))?)(?:\s*\((?:remote|hybrid|on-?site)\))?$/;
+const LOCATION_RE = /^(?:[Rr]emote|[Hh]ybrid|[Oo]n-?[Ss]ite|[A-Z][a-zA-Z.'-]+(?: [A-Z][a-zA-Z.'-]+){0,2},\s*(?:[A-Z]{2,3}|[A-Z][a-z]+(?: [A-Z][a-z]+)?)(?:,\s*(?:USA|US|U\.S\.A?\.?|United States|Canada|UK|United Kingdom))?)(?:\s*\((?:[Rr]emote|[Hh]ybrid|[Oo]n-?[Ss]ite)\))?$/;
 const US_STATES = 'Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming';
 /** A header location given as just a state or country, e.g. "Texas (Remote)" or "Canada". */
 const REGION_ONLY_RE = new RegExp(`^(?:${US_STATES}|USA|United States|Canada|United Kingdom|UK)(?:,\\s*(?:USA|US))?(?:\\s*\\((?:remote|hybrid|on-?site)\\))?$`, 'i');

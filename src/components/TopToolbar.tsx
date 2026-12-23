@@ -283,12 +283,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             )}
           </button>
 
-          {/* Export Dropdown (Word .doc, ATS Plain Text .txt, JSON) */}
+          {/* Export Dropdown (Word .docx, ATS Plain Text .txt, JSON) */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setExportOpen((v) => !v)}
-              title="Export Word (.doc), Plain Text (.txt), or JSON"
+              title="Export Word (.docx), Plain Text (.txt), or JSON"
               className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:flex cursor-pointer"
             >
               <span>Export</span>
@@ -319,7 +319,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-700 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
                   >
                     <FileText className="h-3.5 w-3.5 text-sky-600" />
-                    <span>Word Document (.doc)</span>
+                    <span>Word Document (.docx)</span>
                   </button>
                   <button
                     type="button"

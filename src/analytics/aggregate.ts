@@ -159,7 +159,7 @@ export function aggregateAnalytics(
   const exportCounts = new Map<string, number>();
   const exportLabels: Record<string, string> = {
     export_pdf: 'PDF (Print)',
-    export_word: 'Word (.doc)',
+    export_word: 'Word (.docx)',
     export_text: 'Plain Text (.txt)',
     export_json: 'JSON Backup',
   };

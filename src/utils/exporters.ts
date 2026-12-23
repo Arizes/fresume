@@ -1,6 +1,8 @@
 import { SECTION_MAP } from '../data/presets';
-import { ResumeDocument, SectionType } from '../types/resume';
+import { ResumeDocument } from '../types/resume';
 import { formatDateRange } from './dateFormat';
+import { buildDocx, DocxParagraph } from './docx';
+import { visibleSections } from './sectionOrder';
 
 function stripHtml(html: string): string {
   return html
@@ -31,6 +33,13 @@ function triggerDownload(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function contactLine(doc: ResumeDocument): string {
+  const h = doc.header;
+  return [h.email, h.phone, h.location, h.website, h.linkedin, h.github, h.twitter, h.stackoverflow, h.dribbble, h.medium]
+    .filter((v) => Boolean(v && v.trim()))
+    .join(' | ');
+}
+
 /**
  * Generates an ATS-style linear plain-text representation of the document
  * so users can inspect exactly how legacy parsers read their resume or export .txt.
@@ -43,22 +52,8 @@ export function buildPlainTextResume(doc: ResumeDocument): string {
     lines.push(doc.header.title);
   }
 
-  const contacts = [
-    doc.header.email,
-    doc.header.phone,
-    doc.header.location,
-    doc.header.website,
-    doc.header.linkedin,
-    doc.header.github,
-    doc.header.twitter,
-    doc.header.stackoverflow,
-    doc.header.dribbble,
-    doc.header.medium,
-  ].filter((v) => Boolean(v && v.trim()));
-
-  if (contacts.length > 0) {
-    lines.push(contacts.join(' | '));
-  }
+  const contacts = contactLine(doc);
+  if (contacts) lines.push(contacts);
 
   if (doc.type === 'cover-letter') {
     lines.push('');
@@ -87,12 +82,7 @@ export function buildPlainTextResume(doc: ResumeDocument): string {
     lines.push(stripHtml(doc.header.summary));
   }
 
-  const orderedSections: SectionType[] = [
-    ...doc.layout.leftSections,
-    ...(doc.layout.singleColumn ? [] : doc.layout.rightSections),
-  ];
-
-  for (const sec of orderedSections) {
+  for (const sec of visibleSections(doc)) {
     const entries = doc.sections[sec] || [];
     if (entries.length === 0) continue;
     const customDef = (doc.customSections || []).find((c) => c.id === sec);
@@ -142,132 +132,67 @@ export function exportPlainText(doc: ResumeDocument) {
   triggerDownload(blob, `${safeFileSlug(doc.title)}.txt`);
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /**
- * Exports a clean, ATS-safe Word document (.doc) compatible with Microsoft Word,
- * Google Docs, and LibreOffice Writer without requiring any server or paid tier.
+ * The document as Word paragraphs: contact details in the body, standard headings,
+ * one column, no tables, so any parser reads it top to bottom.
  */
-export function exportWordDocument(doc: ResumeDocument) {
-  const contacts = [
-    doc.header.email,
-    doc.header.phone,
-    doc.header.location,
-    doc.header.website,
-    doc.header.linkedin,
-    doc.header.github,
-  ].filter((v) => Boolean(v && v.trim()));
+export function buildWordParagraphs(doc: ResumeDocument): DocxParagraph[] {
+  const out: DocxParagraph[] = [];
+  const add = (style: DocxParagraph['style'], text: string | undefined, bold = false) => {
+    if (text && text.trim()) out.push({ style, runs: [{ text: text.trim(), bold }] });
+  };
 
-  let bodyHtml = `
-    <div style="border-bottom: 2px solid #1e293b; padding-bottom: 10pt; margin-bottom: 14pt;">
-      <h1 style="margin: 0; font-size: 20pt; color: #0f172a;">${escapeHtml(doc.header.fullName)}</h1>
-      ${
-        doc.layout.showTitle && doc.header.title
-          ? `<p style="margin: 3pt 0 6pt; font-size: 12pt; color: #0f766e; font-weight: bold;">${escapeHtml(doc.header.title)}</p>`
-          : ''
-      }
-      <p style="margin: 0; font-size: 9.5pt; color: #475569;">${contacts.map(escapeHtml).join(' &nbsp;|&nbsp; ')}</p>
-    </div>
-  `;
+  add('Title', doc.header.fullName);
+  if (doc.layout.showTitle) add('Subtitle', doc.header.title);
+  add('Normal', contactLine(doc));
 
   if (doc.type === 'cover-letter') {
-    bodyHtml += `
-      <p style="font-size: 10pt; color: #475569;">${escapeHtml(doc.coverLetter.date)}</p>
-      <p style="font-size: 10.5pt; margin-top: 12pt;">
-        <strong>${escapeHtml(doc.coverLetter.recipientName)}</strong><br/>
-        ${escapeHtml(doc.coverLetter.recipientTitle)}<br/>
-        ${escapeHtml(doc.coverLetter.companyName)}<br/>
-        ${escapeHtml(doc.coverLetter.companyAddress)}
-      </p>
-      <p style="font-size: 10.5pt; margin-top: 14pt;">${escapeHtml(doc.coverLetter.salutation)}</p>
-      ${doc.coverLetter.bodyParagraphs
-        .map((p) => `<p style="font-size: 10.5pt; line-height: 1.5; margin-top: 10pt;">${escapeHtml(stripHtml(p))}</p>`)
-        .join('')}
-      <p style="font-size: 10.5pt; margin-top: 16pt;">${escapeHtml(doc.coverLetter.signOff)}<br/><strong>${escapeHtml(doc.header.fullName)}</strong></p>
-    `;
-  } else {
-    if (doc.layout.showSummary && doc.header.summary) {
-      bodyHtml += `
-        <h2 style="font-size: 11pt; text-transform: uppercase; letter-spacing: 0.8pt; color: #0f766e; border-bottom: 1px solid #cbd5e1; padding-bottom: 3pt; margin-top: 14pt;">Professional Summary</h2>
-        <p style="font-size: 10pt; line-height: 1.45; color: #1e293b;">${escapeHtml(stripHtml(doc.header.summary))}</p>
-      `;
-    }
-
-    const orderedSections: SectionType[] = [
-      ...doc.layout.leftSections,
-      ...(doc.layout.singleColumn ? [] : doc.layout.rightSections),
-    ];
-
-    for (const sec of orderedSections) {
-      const entries = doc.sections[sec] || [];
-      if (entries.length === 0) continue;
-      const customDef = (doc.customSections || []).find((c) => c.id === sec);
-      const meta = SECTION_MAP[sec] || (customDef ? { label: customDef.label, kind: customDef.kind } : undefined);
-      const heading = doc.sectionTitles[sec] || meta?.label || sec;
-
-      bodyHtml += `<h2 style="font-size: 11pt; text-transform: uppercase; letter-spacing: 0.8pt; color: #0f766e; border-bottom: 1px solid #cbd5e1; padding-bottom: 3pt; margin-top: 14pt;">${escapeHtml(heading)}</h2>`;
-
-      if (meta?.kind === 'skills' || meta?.kind === 'tags') {
-        bodyHtml += `<p style="font-size: 10pt; color: #1e293b;">${entries
-          .map((e) => escapeHtml(e.title))
-          .join(' &bull; ')}</p>`;
-      } else if (meta?.kind === 'languages') {
-        bodyHtml += `<p style="font-size: 10pt; color: #1e293b;">${entries
-          .map((e) => `<strong>${escapeHtml(e.title)}</strong>${e.proficiency ? ` (${escapeHtml(e.proficiency)})` : ''}`)
-          .join(' &nbsp;|&nbsp; ')}</p>`;
-      } else {
-        for (const e of entries) {
-          const dateRange = formatDateRange(e.startDate, e.endDate, doc.preferences);
-          bodyHtml += `
-            <div style="margin-top: 8pt;">
-              <div style="font-size: 10.5pt;"><strong>${escapeHtml(e.title)}</strong>${
-                e.subtitle ? ` — ${escapeHtml(e.subtitle)}` : ''
-              }</div>
-              ${
-                dateRange || e.location
-                  ? `<div style="font-size: 9pt; color: #64748b; font-style: italic;">${[dateRange, e.location]
-                      .filter(Boolean)
-                      .map((v) => escapeHtml(v!))
-                      .join(' · ')}</div>`
-                  : ''
-              }
-              ${
-                e.description
-                  ? `<p style="font-size: 10pt; margin: 3pt 0;">${escapeHtml(stripHtml(e.description))}</p>`
-                  : ''
-              }
-              ${
-                (e.bullets || []).length > 0
-                  ? `<ul style="margin: 4pt 0 6pt 16pt; padding: 0; font-size: 10pt; line-height: 1.42;">${(e.bullets || [])
-                      .map((b) => `<li>${escapeHtml(stripHtml(b))}</li>`)
-                      .join('')}</ul>`
-                  : ''
-              }
-            </div>
-          `;
-        }
-      }
-    }
+    const letter = doc.coverLetter;
+    add('Normal', letter.date);
+    add('Normal', [letter.recipientName, letter.recipientTitle, letter.companyName, letter.companyAddress].filter(Boolean).join('\n'));
+    add('Normal', letter.salutation);
+    for (const p of letter.bodyParagraphs) add('Normal', stripHtml(p));
+    add('Normal', letter.signOff);
+    add('Normal', doc.header.fullName, true);
+    return out;
   }
 
-  const wordHtml = `<!DOCTYPE html>
-<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-<meta charset="utf-8" />
-<title>${escapeHtml(doc.title)}</title>
-<style>
-  body { font-family: Calibri, Arial, sans-serif; color: #1e293b; margin: 36pt; }
-</style>
-</head>
-<body>${bodyHtml}</body>
-</html>`;
+  if (doc.layout.showSummary && stripHtml(doc.header.summary || '')) {
+    add('Heading1', 'Professional Summary');
+    add('Normal', stripHtml(doc.header.summary));
+  }
 
-  const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
-  triggerDownload(blob, `${safeFileSlug(doc.title)}.doc`);
+  for (const sec of visibleSections(doc)) {
+    const entries = doc.sections[sec] || [];
+    if (entries.length === 0) continue;
+    const customDef = (doc.customSections || []).find((c) => c.id === sec);
+    const meta = SECTION_MAP[sec] || customDef;
+    add('Heading1', doc.sectionTitles[sec] || meta?.label || sec);
+
+    if (meta?.kind === 'skills' || meta?.kind === 'tags') {
+      add('Normal', entries.map((e) => stripHtml(e.title)).filter(Boolean).join(', '));
+      continue;
+    }
+    if (meta?.kind === 'languages') {
+      add('Normal', entries.map((e) => `${e.title}${e.proficiency ? ` (${e.proficiency})` : ''}`).join(', '));
+      continue;
+    }
+    for (const e of entries) {
+      add('Entry', stripHtml(e.title), true);
+      const dates = formatDateRange(e.startDate, e.endDate, doc.preferences);
+      add('Meta', [e.subtitle, e.location, dates, e.gpa ? `GPA: ${e.gpa}` : ''].filter(Boolean).join(' | '));
+      add('Normal', stripHtml(e.description || ''));
+      add('Normal', [e.contactName, e.contactEmail, e.url].filter(Boolean).join(' | '));
+      for (const b of e.bullets || []) add('ListBullet', stripHtml(b));
+    }
+  }
+  return out;
+}
+
+/** Downloads a real .docx that Word, Google Docs, LibreOffice and applicant tracking systems can open. */
+export function exportWordDocument(doc: ResumeDocument) {
+  const blob = new Blob([buildDocx(buildWordParagraphs(doc))], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  triggerDownload(blob, `${safeFileSlug(doc.title)}.docx`);
 }

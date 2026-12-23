@@ -1,4 +1,5 @@
 import { ResumeDocument, SectionType } from '../types/resume';
+import { visibleSections } from './sectionOrder';
 
 export interface JobMatchFix {
   id: string;
@@ -128,15 +129,11 @@ function containsTerm(haystackLower: string, term: string): boolean {
 export function extractResumePlainText(doc: ResumeDocument): string {
   const parts: string[] = [
     doc.header.fullName,
-    doc.header.title,
+    doc.layout.showTitle ? doc.header.title : '',
     stripHtml(doc.header.summary),
     doc.header.location,
   ];
-  const activeSections = new Set<SectionType>([
-    ...doc.layout.leftSections,
-    ...(doc.layout.singleColumn ? [] : doc.layout.rightSections),
-  ]);
-  for (const sec of activeSections) {
+  for (const sec of visibleSections(doc)) {
     const entries = doc.sections[sec] || [];
     for (const entry of entries) {
       parts.push(
@@ -188,21 +185,44 @@ export function estimateResumeExperienceYears(doc: ResumeDocument): number {
   return summaryYears;
 }
 
-function detectJobTitleFromJD(jd: string): string | null {
-  const lines = jd
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (lines.length === 0) return null;
+const NOT_A_TITLE =
+  /^(about|job (description|summary|details)|description|overview|summary|company|who we are|what you|responsibilities|requirements|qualifications|apply|location|salary|the (role|job|team|company)|full[- ]time|part[- ]time|remote|hybrid)\b/i;
 
-  const titleLabelMatch = jd.match(/(?:job title|role|position|title)\s*[:\-]\s*([^\n|]{3,65})/i);
-  if (titleLabelMatch) return titleLabelMatch[1].trim();
+/** "Senior Cook (Remote) - Full-time" -> "Senior Cook" */
+function cleanJobTitle(raw: string): string | null {
+  const title = raw
+    .replace(/^(we are hiring|we're hiring|now hiring|hiring|open role)\s*[:-]?\s*(an?\s+)?/i, '')
+    .replace(/\s*\|.*$/, '')
+    .replace(/\s+(?:at|@)\s+[A-Z].*$/, '')
+    .replace(/\s*[-–—,(]\s*(?:remote|hybrid|on-?site|full[- ]?time|part[- ]?time|contract|temporary|permanent)\b.*$/i, '')
+    .replace(/\s*[([][^)\]]*[)\]]\s*$/, '')
+    .trim();
+  if (title.length < 3 || title.length > 65 || title.split(/\s+/).length > 9) return null;
+  return /[.!?:]$/.test(title) || NOT_A_TITLE.test(title) ? null : title;
+}
 
-  const first = lines[0];
-  if (first.length >= 4 && first.length <= 65 && !/[.!?]$/.test(first)) {
-    return first.replace(/^(we are hiring|hiring|open role)\s*[:\-]?\s*/i, '').trim();
+export function detectJobTitleFromJD(jd: string): string | null {
+  const lines = jd.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const label = line.match(/^(?:job title|role|position|title)\s*[:-]\s*(.+)$/i);
+    const title = label && cleanJobTitle(label[1]);
+    if (title) return title;
   }
-  return null;
+  const first = lines[0] && cleanJobTitle(lines[0]);
+  if (first) return first;
+  // "We are looking for a Senior Product Manager to..."
+  const sentence = jd.match(/(?:looking for|seeking|hiring|searching for)\s+(?:an?\s+)?([A-Z][\w/&+-]*(?:\s+[A-Z][\w/&+-]*){0,5})/);
+  return sentence ? cleanJobTitle(sentence[1]) : null;
+}
+
+/** True when the posting's exact title is in the visible headline or summary, where recruiters' searches look first. */
+export function resumeShowsJobTitle(doc: ResumeDocument, jobTitle: string): boolean {
+  const norm = (t: string) => ` ${stripHtml(t).toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim()} `;
+  const wanted = norm(jobTitle);
+  return (
+    (doc.layout.showTitle && norm(doc.header.title).includes(wanted)) ||
+    (doc.layout.showSummary && norm(doc.header.summary).includes(wanted))
+  );
 }
 
 function inferSeniorityRank(text: string): { rank: number; label: string } {
@@ -398,16 +418,13 @@ export function analyzeJobMatch(doc: ResumeDocument, jobDescription: string): Jo
   // 5. Actionable Fix List
   const fixes: JobMatchFix[] = [];
 
-  if (
-    detectedJobTitle &&
-    doc.header.title.trim().toLowerCase() !== detectedJobTitle.toLowerCase()
-  ) {
+  if (detectedJobTitle && !resumeShowsJobTitle(doc, detectedJobTitle)) {
     fixes.push({
       id: 'align-headline',
       priority: 'high',
       category: 'headline',
-      title: `Align headline with "${detectedJobTitle}"`,
-      detail: `Your current headline is "${doc.header.title || 'empty'}". Mirroring the target title improves ATS title ranking and recruiter 6-second scan.`,
+      title: `Use the exact title "${detectedJobTitle}"`,
+      detail: `Your headline is "${doc.header.title || 'empty'}". Recruiters search by the title in the posting, so use the same words in your headline if the role fits you. Leave your past job titles as they were.`,
       actionLabel: 'Update Headline',
       actionType: 'update-title',
       actionPayload: detectedJobTitle,

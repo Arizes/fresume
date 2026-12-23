@@ -1,5 +1,7 @@
-import { ResumeDocument, SectionType } from '../types/resume';
-import { analyzeJobMatch } from './jobMatcher';
+import { ResumeDocument, SectionEntry, SectionType } from '../types/resume';
+import { analyzeJobMatch, resumeShowsJobTitle } from './jobMatcher';
+import { visibleSections } from './sectionOrder';
+import { isSectionHeading } from './textImporter';
 
 export interface AtsCheckItem {
   id: string;
@@ -54,6 +56,29 @@ const WEAK_STARTERS: Array<[RegExp, string, string]> = [
   [/^participated in\s+/i, 'Contributed directly to ', 'Highlight your concrete role rather than passive participation.'],
 ];
 
+const STANDARD_HEADING_SECTIONS: SectionType[] = ['experience', 'education', 'skills', 'technical-skills', 'projects', 'certificates'];
+
+const PLACEHOLDER = /\[(?:x|#|number|metric|result|your|insert|company|role|name)[^\]\n]{0,40}\]/gi;
+
+/** First problem with the job dates, in words, or null when they are fine. */
+function findDateProblem(jobs: SectionEntry[]): string | null {
+  const name = (e: SectionEntry) => stripHtml(e.title) || 'one job';
+  const kinds = new Set<string>();
+  for (const job of jobs) {
+    if (!job.startDate && !job.endDate) return `Add dates to "${name(job)}". Without them, software can't count that experience.`;
+    for (const date of [job.startDate, job.endDate]) {
+      if (!date || date.toLowerCase() === 'present') continue;
+      const kind = /^\d{4}-\d{1,2}$/.test(date) ? 'month' : /^\d{4}$/.test(date) ? 'year' : null;
+      if (!kind) return `"${date}" on "${name(job)}" is hard for software to read. Use a month and year, such as Jan 2020.`;
+      kinds.add(kind);
+    }
+    if (job.startDate && job.endDate && /^\d/.test(job.endDate) && job.endDate.slice(0, job.startDate.length) < job.startDate.slice(0, job.endDate.length)) {
+      return `"${name(job)}" ends before it starts. Check the dates.`;
+    }
+  }
+  return kinds.size > 1 ? 'Some jobs show a month and others only a year. Use a month and year on all of them, such as Jan 2020 – Mar 2023.' : null;
+}
+
 function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
@@ -62,10 +87,7 @@ export function analyzeResumeAts(doc: ResumeDocument): AtsReport {
   const checks: AtsCheckItem[] = [];
   let score = 100;
 
-  const activeSections = new Set<SectionType>([
-    ...doc.layout.leftSections,
-    ...(doc.layout.singleColumn ? [] : doc.layout.rightSections),
-  ]);
+  const activeSections = new Set<SectionType>(visibleSections(doc));
 
   // Collect all text & bullets
   let allTextParts: string[] = [
@@ -186,6 +208,7 @@ export function analyzeResumeAts(doc: ResumeDocument): AtsReport {
   });
 
   // 7. Real Text PDF Layer & Layout Tip
+  if (!doc.layout.singleColumn) score -= 5;
   checks.push({
     id: 'ats-layout',
     label: doc.layout.singleColumn ? 'Single-column reading order' : 'Two-column reading order',
@@ -194,6 +217,46 @@ export function analyzeResumeAts(doc: ResumeDocument): AtsReport {
     detail: doc.layout.singleColumn
       ? 'Single-column layout — screening software reads your resume top to bottom in the right order.'
       : 'Text is selectable, but some ATS read two columns side by side, mixing sidebar text (skills, contacts) into your work history. For online applications, turn on Single Column in Layout or pick a template marked ATS-SAFE.',
+  });
+
+  // 8. Headings a parser can file under the right field
+  const oddHeadings = [...activeSections]
+    .filter((sec) => STANDARD_HEADING_SECTIONS.includes(sec) && doc.sections[sec]?.length)
+    .map((sec) => doc.sectionTitles[sec]?.trim() || '')
+    .filter((title) => title && !isSectionHeading(title));
+  if (oddHeadings.length) score -= 8;
+  checks.push({
+    id: 'headings',
+    label: 'Standard Section Headings',
+    passed: oddHeadings.length === 0,
+    severity: oddHeadings.length ? 'warning' : 'pass',
+    detail: oddHeadings.length
+      ? `Rename ${oddHeadings.map((h) => `"${h}"`).join(', ')} to a common heading such as "Work Experience", "Education" or "Skills", so software knows what the section is. (Only English headings are recognised here.)`
+      : 'Your main sections use headings that software and recruiters recognise.',
+  });
+
+  // 9. Dates
+  const dateProblem = findDateProblem(activeSections.has('experience') ? doc.sections.experience || [] : []);
+  if (dateProblem) score -= 8;
+  checks.push({
+    id: 'dates',
+    label: 'Clear, Consistent Dates',
+    passed: !dateProblem,
+    severity: dateProblem ? 'warning' : 'pass',
+    detail: dateProblem || 'Your job dates share one format, so your years of experience can be worked out.',
+  });
+
+  // 10. Unfilled placeholders
+  const placeholders = [...new Set(allTextParts.join('\n').match(PLACEHOLDER) || [])];
+  if (placeholders.length) score -= 15;
+  checks.push({
+    id: 'placeholders',
+    label: 'No Unfilled Blanks',
+    passed: placeholders.length === 0,
+    severity: placeholders.length ? 'error' : 'pass',
+    detail: placeholders.length
+      ? `Replace ${placeholders.slice(0, 4).join(', ')} with your real details before you send this.`
+      : 'No leftover [X] style blanks in the text.',
   });
 
   // Compute NovoResume-style 5-Area ATS Breakdown
@@ -220,6 +283,20 @@ export function analyzeResumeAts(doc: ResumeDocument): AtsReport {
     ? analyzeJobMatch(doc, doc.targetJobDescription!)
     : null;
   const jobMatchScore = jobMatchReport ? jobMatchReport.overallScore : 75;
+
+  const targetTitle = jobMatchReport?.detectedJobTitle;
+  if (targetTitle) {
+    const shown = resumeShowsJobTitle(doc, targetTitle);
+    checks.unshift({
+      id: 'job-title',
+      label: 'Job Title From The Posting',
+      passed: shown,
+      severity: shown ? 'pass' : 'warning',
+      detail: shown
+        ? `"${targetTitle}" is in your headline or summary.`
+        : `The posting says "${targetTitle}", but your headline and summary don't. If the role fits you, use the same words. Job Match can do it in one click.`,
+    });
+  }
 
   const areas: AtsAreaScore[] = [
     {
@@ -307,15 +384,15 @@ export function generateBulletSuggestions(doc: ResumeDocument): BulletSuggestion
 
         // Check missing quantification on long bullets
         const hasMetric = /\d+%|\$\d+|\d+\+|\d+x|\d+\s*(k|m|ms|users|clients|engineers|days|hours)/i.test(plain);
-        if (!hasMetric && plain.length > 30) {
+        if (!hasMetric && plain.length > 30 && plain.search(PLACEHOLDER) === -1) {
           suggestions.push({
             sectionType: sec,
             entryId: entry.id,
             entryTitle: entry.title || 'Untitled Entry',
             bulletIndex: idx,
             original: plain,
-            issue: 'No measurable metric detected — add scope, percentage, or scale.',
-            suggested: `${plain.replace(/\.$/, '')}, improving team efficiency by 25%.`,
+            issue: 'No number here. If you have a real one, apply this and fill in the [blanks].',
+            suggested: `${plain.replace(/\.$/, '')}, improving [result] by [X]%.`,
           });
         }
       });
