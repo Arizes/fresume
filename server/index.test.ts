@@ -121,10 +121,10 @@ describe('logo endpoint', () => {
     expect(fetcher.mock.calls[0][0]).toBe('https://www.google.com/s2/favicons?sz=128&domain=acme.com');
   });
 
-  it('uses the sharper of the plain and the www icon', async () => {
+  it('uses the sharpest icon a website has', async () => {
     const png = (width: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, ...Array(12).fill(0), 0, 0, 0, width, ...Array(8).fill(0)]);
     const answers = new Map<string, Response>();
-    vi.stubGlobal('fetch', async (url: string) => answers.get(new URL(url).searchParams.get('domain')!)!);
+    vi.stubGlobal('fetch', async (url: string) => answers.get(new URL(url).searchParams.get('domain') ?? url) ?? new Response('x', { status: 404 }));
     const icon = (width: number) => new Response(png(width), { headers: { 'Content-Type': 'image/png' } });
     const width = async () => new Uint8Array(await (await worker.fetch(look('acme.com'), env())).arrayBuffer())[19];
 
@@ -134,6 +134,12 @@ describe('logo endpoint', () => {
     expect(await width()).toBe(48);
     answers.set('acme.com', new Response('x', { status: 404 })).set('www.acme.com', icon(64));
     expect(await width()).toBe(64);
+
+    // A tiny or missing icon is replaced by the site's own phone icon, when that is a real picture.
+    answers.set('acme.com', icon(16)).set('www.acme.com', icon(16)).set('https://www.acme.com/apple-touch-icon.png', icon(180));
+    expect(await width()).toBe(180);
+    answers.set('acme.com', icon(16)).set('www.acme.com', icon(16)).set('https://www.acme.com/apple-touch-icon.png', new Response('<html>', { headers: { 'Content-Type': 'text/html' } }));
+    expect(await width()).toBe(16);
   });
 
   it.each([

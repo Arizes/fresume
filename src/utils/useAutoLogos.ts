@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { ResumeDocument, SectionEntry } from '../types/resume';
-import { clearMatch, companyKey, isOutdated, needsLookup, searchCompanies, withCompany } from './companySearch';
+import { companyKey, isOutdated, needsLookup, withCompany } from './companySearch';
 import { findLogoImage } from './logoImage';
+import { findPlace } from './schoolSearch';
 
 const SECTIONS = ['experience', 'education'] as const;
 const nameId = (entry: SectionEntry) => `${entry.id}|${companyKey(entry.subtitle)}`;
@@ -54,8 +55,7 @@ export function useAutoLogos(
               isOutdated(e) ? { ...e, url: undefined, logoDataUrl: undefined, logoFor: undefined, logoAsk: undefined } : e
             );
           }
-          void searchCompanies(name).then(async (companies) => {
-            const company = clearMatch(name, companies);
+          void findPlace(name, section === 'education').then(async (company) => {
             if (!company) return;
             const logo = await findLogoImage(company.domain);
             updateEntry(entry.id, (e) => (e.subtitle === name && needsLookup(e) ? withCompany(e, company, logo, true) : e));

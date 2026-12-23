@@ -174,6 +174,8 @@ async function handleAi(request: Request, env: Env, readInput: ReadInput): Promi
 }
 
 const MAX_LOGO_BYTES = 300_000;
+/** In pixels. Smaller icons look blurred in print. */
+const SHARP_ENOUGH = 32;
 // SVG is left out: it can carry scripts, and this response comes from the site's own address.
 const LOGO_TYPES = /^image\/(?:png|jpeg|gif|webp|x-icon|vnd\.microsoft\.icon)\b/;
 
@@ -189,6 +191,19 @@ async function fetchIcon(host: string): Promise<Icon | null> {
   const res = await fetch(`https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(host)}`, {
     signal: AbortSignal.timeout(6000),
   });
+  return readIcon(res);
+}
+
+/** The large icon many websites keep for phone home screens, straight from the site. */
+async function fetchPhoneIcon(host: string): Promise<Icon | null> {
+  // Redirects are not followed, so a website can't send this request somewhere else.
+  const res = await fetch(`https://${host}/apple-touch-icon.png`, { redirect: 'manual', signal: AbortSignal.timeout(4000) });
+  if (Number(res.headers.get('Content-Length')) > MAX_LOGO_BYTES) return null;
+  const icon = res.ok ? await readIcon(res) : null;
+  return icon?.width ? icon : null;
+}
+
+async function readIcon(res: Response): Promise<Icon | null> {
   // The service answers 404, with a grey globe, when a site has no icon.
   if (res.status === 404) return null;
   const type = res.headers.get('Content-Type') ?? '';
@@ -215,7 +230,12 @@ async function handleLogo(request: Request, env: Env): Promise<Response> {
   try {
     // Some sites only have an icon, or a sharp one, at their www address.
     const found = await Promise.allSettled([fetchIcon(domain), fetchIcon(`www.${domain}`)]);
-    const icons = found.flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : []));
+    const usable = (results: PromiseSettledResult<Icon | null>[]) =>
+      results.flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : []));
+    const icons = usable(found);
+    if (icons.every((icon) => icon.width > 0 && icon.width < SHARP_ENOUGH)) {
+      icons.push(...usable(await Promise.allSettled([fetchPhoneIcon(`www.${domain}`), fetchPhoneIcon(domain)])));
+    }
     if (!icons.length) {
       const failed = found.find((r) => r.status === 'rejected');
       if (failed) throw failed.reason;

@@ -1,11 +1,14 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Building2 } from 'lucide-react';
 import { SectionEntry } from '../types/resume';
-import { Company, companyKey, searchCompanies, withCompany } from '../utils/companySearch';
+import { Company, companyKey, withCompany } from '../utils/companySearch';
 import { findLogoImage } from '../utils/logoImage';
+import { searchPlaces } from '../utils/schoolSearch';
 
 interface CompanyFieldProps {
   entry: SectionEntry;
+  /** Suggests schools first. */
+  education: boolean;
   onChangeEntry: (updater: (entry: SectionEntry) => SectionEntry) => void;
   /** The editable company name. */
   children: React.ReactNode;
@@ -25,7 +28,7 @@ const CompanyIcon: React.FC<{ domain: string }> = ({ domain }) => {
 };
 
 /** Suggests companies while a name is typed. Choosing one adds its logo and link. */
-export const CompanyField: React.FC<CompanyFieldProps> = ({ entry, onChangeEntry, children }) => {
+export const CompanyField: React.FC<CompanyFieldProps> = ({ entry, education, onChangeEntry, children }) => {
   const listId = useId();
   const boxRef = useRef<HTMLSpanElement | null>(null);
   const [query, setQuery] = useState('');
@@ -46,7 +49,7 @@ export const CompanyField: React.FC<CompanyFieldProps> = ({ entry, onChangeEntry
     }
     let current = true;
     const timer = window.setTimeout(async () => {
-      const found = await searchCompanies(query);
+      const found = await searchPlaces(query, education);
       if (!current) return;
       setCompanies(found);
       setActive(-1);
@@ -55,7 +58,7 @@ export const CompanyField: React.FC<CompanyFieldProps> = ({ entry, onChangeEntry
       current = false;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, education]);
 
   // The name is a contenteditable element, so its screen reader state is set here.
   useEffect(() => {
@@ -111,7 +114,7 @@ export const CompanyField: React.FC<CompanyFieldProps> = ({ entry, onChangeEntry
         <span
           id={listId}
           role="listbox"
-          aria-label="Companies"
+          aria-label={education ? 'Schools' : 'Companies'}
           className="no-print absolute left-0 top-full z-40 mt-1 block w-72 max-w-[80vw] overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left text-xs font-normal leading-normal text-slate-700 shadow-xl"
         >
           {companies.map((c, i) => (
