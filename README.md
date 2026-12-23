@@ -33,6 +33,27 @@ npm run build
 npm run preview
 ```
 
+## AI Assistant
+
+The chat in the editor posts to `/api/assistant`, a small Cloudflare Worker in `server/index.ts`. It runs on Workers AI through the `AI` binding in `wrangler.jsonc`, so there is no API key to set. Change the model with the `ASSISTANT_MODEL` variable there.
+
+To use it locally, build once and start the API next to the Vite dev server. This uses your Cloudflare login and its Workers AI allowance:
+
+```bash
+npm run build
+npx wrangler login
+npm run dev:api
+npm run dev
+```
+
+Without the Worker (for example on a plain static host) the chat falls back to a basic offline mode.
+
+## Tests
+
+```bash
+npm test
+```
+
 ## License
 
 MIT © Fresumey Contributors

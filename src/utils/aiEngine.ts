@@ -178,6 +178,7 @@ export interface LlmChatRequest {
   jsonMode?: boolean;
   maxTokens?: number;
   temperature?: number;
+  signal?: AbortSignal;
 }
 
 export async function callLlmChat(config: AiProviderConfig, req: LlmChatRequest): Promise<string> {
@@ -196,14 +197,17 @@ export async function callLlmChat(config: AiProviderConfig, req: LlmChatRequest)
       body: JSON.stringify({
         model: config.model || 'claude-sonnet-5-5',
         max_tokens: maxTokens,
-        temperature,
         system: req.system,
         messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
       }),
     });
     if (!res.ok) throw new Error(`Anthropic API error (${res.status})`);
     const data = await res.json();
-    return data.content?.[0]?.text || '';
+    // Current Claude models can put a thinking block before the text.
+    return (data.content || [])
+      .filter((block: { type: string }) => block.type === 'text')
+      .map((block: { text: string }) => block.text)
+      .join('');
   }
 
   if (config.provider === 'openai') {

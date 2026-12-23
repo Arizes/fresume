@@ -1187,7 +1187,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                     customSettings.ratingStyle !== 'pills' &&
                     customSettings.ratingStyle !== 'bars' &&
                     renderRatingIndicator(
-                      entry.level || 4,
+                      entry.level ?? (entry.proficiency ? 4 : 0),
                       customSettings.ratingStyle,
                       (lvl) => updateEntry(sectionType, entry.id, (e) => ({ ...e, level: lvl })),
                       onDark
@@ -1206,7 +1206,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
               {(langMode === 'bars' || customSettings?.ratingStyle === 'bars') &&
                 renderRatingIndicator(
-                  entry.level || 4,
+                  entry.level ?? (entry.proficiency ? 4 : 0),
                   'bars',
                   (lvl) => updateEntry(sectionType, entry.id, (e) => ({ ...e, level: lvl })),
                   onDark
@@ -1217,20 +1217,28 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   className="mt-0.5 text-[0.82em] italic"
                   style={{ color: onDark ? 'rgba(255,255,255,0.72)' : '#64748b' }}
                 >
-                  {entry.proficiency || LANGUAGE_PROFICIENCIES[2]}
+                  {entry.proficiency}
                 </div>
               ) : (
                 <select
-                  value={entry.proficiency || LANGUAGE_PROFICIENCIES[2]}
+                  value={entry.proficiency || ''}
+                  aria-label="Language level"
                   onChange={(e) =>
                     updateEntry(sectionType, entry.id, (item) => ({
                       ...item,
                       proficiency: e.target.value,
                     }))
                   }
-                  className="mt-0.5 w-full appearance-none bg-transparent text-[0.82em] italic focus:outline-none cursor-pointer"
+                  className={`mt-0.5 w-full appearance-none bg-transparent text-[0.82em] italic focus:outline-none cursor-pointer ${
+                    entry.proficiency ? '' : 'no-print'
+                  }`}
                   style={{ color: onDark ? 'rgba(255,255,255,0.75)' : '#64748b' }}
                 >
+                  {!entry.proficiency && (
+                    <option value="" className="text-slate-900">
+                      Choose a level
+                    </option>
+                  )}
                   {LANGUAGE_PROFICIENCIES.map((p) => (
                     <option key={p} value={p} className="text-slate-900">
                       {p}

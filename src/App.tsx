@@ -8,7 +8,6 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 import { createBlankDocument, createDefaultDocument, createEmptyEntry, createId, isPristineSample } from './data/defaultDocument';
 import { RoleExamplePreset } from './data/roleExamples';
@@ -27,7 +26,8 @@ import { ResumeCanvas } from './components/ResumeCanvas';
 import { FloatingRichToolbar } from './components/FloatingRichToolbar';
 import { ContactsModal } from './components/ContactsModal';
 import { JobTrackerModal } from './components/JobTrackerModal';
-import { AssistantPanel } from './components/assistant/AssistantPanel';
+import { AssistantChat } from './components/assistant/AssistantChat';
+import { deleteChat } from './components/assistant/useAssistantChat';
 import { AdminGate } from './admin/AdminGate';
 import { AdminDashboard } from './admin/AdminDashboard';
 import { initAnalytics, trackAnalyticsEvent } from './analytics/tracker';
@@ -122,6 +122,8 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth : 1280
   );
   const [toast, setToast] = useState<string | null>(null);
+  /** Stays longer than a toast, because the Undo button is out of reach in the top bar on phones. */
+  const [draftApplied, setDraftApplied] = useState<ResumeDocument | null>(null);
 
   const activeDoc = documents.find((d) => d.id === activeDocId) || documents[0];
 
@@ -164,8 +166,7 @@ export default function App() {
   }, []);
 
   const docWidthPx = activeDoc.layout.paperSize === 'a4' ? 794 : 816;
-  const assistantDockOffset = assistantOpen && viewportWidth >= 1280 ? 396 : 0;
-  const availableWidth = Math.max(320, viewportWidth - 130 - assistantDockOffset);
+  const availableWidth = Math.max(320, viewportWidth - 130);
   const autoScale = Math.min(1, Number((availableWidth / docWidthPx).toFixed(3)));
   const effectiveScale = zoomMode === 'auto' ? autoScale : zoomMode;
 
@@ -200,6 +201,12 @@ export default function App() {
       setToast((curr) => (curr === msg ? null : curr));
     }, 2600);
   }, []);
+
+  useEffect(() => {
+    if (!draftApplied) return;
+    const timer = window.setTimeout(() => setDraftApplied(null), 10000);
+    return () => window.clearTimeout(timer);
+  }, [draftApplied]);
 
   const updateActiveDoc = useCallback(
     (updater: (prev: ResumeDocument) => ResumeDocument) => {
@@ -260,7 +267,7 @@ export default function App() {
         document.activeElement?.getAttribute('contenteditable') === 'true' ||
         document.activeElement?.tagName === 'INPUT' ||
         document.activeElement?.tagName === 'TEXTAREA';
-      if (isEditable || route !== 'editor') return;
+      if (isEditable || assistantOpen || route !== 'editor') return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -272,7 +279,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo, route, navigate]);
+  }, [handleUndo, handleRedo, route, navigate, assistantOpen]);
 
   const handleCreateDoc = (
     type: DocumentType,
@@ -400,6 +407,7 @@ export default function App() {
   const handleDeleteDoc = (id: string) => {
     if (documents.length <= 1) return;
     const remaining = documents.filter((d) => d.id !== id);
+    deleteChat(id);
     setDocuments(remaining);
     if (activeDocId === id) {
       setActiveDocId(remaining[0].id);
@@ -492,10 +500,10 @@ export default function App() {
     navigate('editor');
   };
 
-  const handleHighlightEntry = useCallback((_entryId: string) => {
+  const flashCanvas = () => {
     setCanvasFlash(true);
     window.setTimeout(() => setCanvasFlash(false), 1200);
-  }, []);
+  };
 
   if (route === 'admin') {
     return (
@@ -534,7 +542,11 @@ export default function App() {
           setJobTrackerOpen(true);
         }}
         assistantOpen={assistantOpen}
-        onToggleAssistant={() => setAssistantOpen((v) => !v)}
+        onOpenAssistant={() => {
+          setActiveTopPanel(null);
+          setActiveSidebarTool(null);
+          setAssistantOpen(true);
+        }}
         canUndo={historyPast.length > 0}
         canRedo={historyFuture.length > 0}
         onUndo={handleUndo}
@@ -617,11 +629,7 @@ export default function App() {
       />
 
       {/* Workspace Canvas Area */}
-      <main
-        className={`print-canvas-wrapper pb-20 pl-20 pr-4 pt-5 transition-all sm:pl-24 ${
-          assistantOpen ? 'xl:pr-[404px]' : ''
-        }`}
-      >
+      <main className="print-canvas-wrapper pb-20 pl-20 pr-4 pt-5 sm:pl-24">
         <div
           className="no-print mx-auto mb-4 flex flex-wrap items-center justify-between gap-2.5"
           style={{ maxWidth: `${Math.round(docWidthPx * effectiveScale)}px` }}
@@ -819,28 +827,45 @@ export default function App() {
         </div>
       </main>
 
-      {/* Integrated AI Resume Assistant Panel */}
-      <AssistantPanel
+      <AssistantChat
+        key={activeDoc.id}
         open={assistantOpen}
         onClose={() => setAssistantOpen(false)}
         doc={activeDoc}
-        onChangeDoc={updateActiveDoc}
-        onHighlightEntry={handleHighlightEntry}
+        onReplaceDoc={(next) => {
+          updateActiveDoc(() => next);
+          flashCanvas();
+          setDraftApplied(next);
+        }}
+        onCreateDoc={(created) => {
+          setDocuments((prev) => [created, ...prev]);
+          setActiveDocId(created.id);
+          setHistoryPast([]);
+          setHistoryFuture([]);
+          flashCanvas();
+          notify(`Created "${created.title}"`);
+        }}
         onTrackEvent={(name, meta) => trackAnalyticsEvent(name as AnalyticsEventName, meta)}
-        onNotify={notify}
       />
 
-      {/* Floating AI Assistant Launcher when closed */}
-      {!assistantOpen && (
-        <button
-          type="button"
-          onClick={() => setAssistantOpen(true)}
-          title="Open AI Resume Assistant (Ctrl+K)"
-          className="no-print fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition hover:bg-teal-700 hover:shadow-xl cursor-pointer"
+      {/* Gone after any further edit, so its Undo can only ever undo the draft. */}
+      {draftApplied && draftApplied === activeDoc && !toast && !assistantOpen && (
+        <div
+          role="status"
+          className="no-print fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 py-1.5 pl-4 pr-1.5 text-sm font-medium text-white shadow-xl"
         >
-          <Sparkles className="h-4 w-4" />
-          <span>AI Resume Assistant</span>
-        </button>
+          Your draft is in the editor.
+          <button
+            type="button"
+            onClick={() => {
+              handleUndo();
+              setDraftApplied(null);
+            }}
+            className="min-h-10 rounded-lg px-3 font-semibold text-teal-300 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-teal-300 cursor-pointer"
+          >
+            Undo
+          </button>
+        </div>
       )}
 
       {toast && (
