@@ -3,6 +3,8 @@
 export interface DocxRun {
   text: string;
   bold?: boolean;
+  /** Makes the text a link to this web address. */
+  link?: string;
 }
 
 export interface DocxParagraph {
@@ -24,17 +26,19 @@ function escapeXml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function runXml(run: DocxRun): string {
+function runXml(run: DocxRun, links: string[]): string {
   const text = run.text
     .split('\n')
     .map((line) => `<w:t xml:space="preserve">${escapeXml(line)}</w:t>`)
     .join('<w:br/>');
-  return `<w:r>${run.bold ? '<w:rPr><w:b/></w:rPr>' : ''}${text}</w:r>`;
+  const props = `${run.bold ? '<w:b/>' : ''}${run.link ? '<w:u w:val="single"/>' : ''}`;
+  const xml = `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}${text}</w:r>`;
+  return run.link ? `<w:hyperlink r:id="link${links.push(run.link)}">${xml}</w:hyperlink>` : xml;
 }
 
-function paragraphXml(p: DocxParagraph): string {
+function paragraphXml(p: DocxParagraph, links: string[]): string {
   const num = p.style === 'ListBullet' ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : '';
-  return `<w:p><w:pPr><w:pStyle w:val="${p.style}"/>${num}</w:pPr>${p.runs.map(runXml).join('')}</w:p>`;
+  return `<w:p><w:pPr><w:pStyle w:val="${p.style}"/>${num}</w:pPr>${p.runs.map((r) => runXml(r, links)).join('')}</w:p>`;
 }
 
 const style = (id: string, name: string, pPr: string, rPr: string) =>
@@ -121,14 +125,17 @@ function zip(files: Array<[string, string]>): Uint8Array<ArrayBuffer> {
 }
 
 export function buildDocx(paragraphs: DocxParagraph[]): Uint8Array<ArrayBuffer> {
-  const document = `${XML}<w:document xmlns:w="${W_NS}"><w:body>${paragraphs
-    .map(paragraphXml)
+  const links: string[] = [];
+  const document = `${XML}<w:document xmlns:w="${W_NS}" xmlns:r="${REL}"><w:body>${paragraphs
+    .map((p) => paragraphXml(p, links))
     .join('')}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1008" w:right="1008" w:bottom="1008" w:left="1008" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   return zip([
     ['[Content_Types].xml', CONTENT_TYPES],
     ['_rels/.rels', `${XML}<Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`],
     ['word/document.xml', document],
-    ['word/_rels/document.xml.rels', `${XML}<Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${REL}/numbering" Target="numbering.xml"/></Relationships>`],
+    ['word/_rels/document.xml.rels', `${XML}<Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${REL}/numbering" Target="numbering.xml"/>${links
+      .map((url, i) => `<Relationship Id="link${i + 1}" Type="${REL}/hyperlink" Target="${escapeXml(url)}" TargetMode="External"/>`)
+      .join('')}</Relationships>`],
     ['word/styles.xml', STYLES],
     ['word/numbering.xml', NUMBERING],
   ]);

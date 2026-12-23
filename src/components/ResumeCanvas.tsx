@@ -45,8 +45,10 @@ import {
   TemplateHeadingStyle,
 } from '../types/resume';
 import { isBlankEntry, stripHtmlClean } from '../utils/assistant/protocol';
+import { entryLogo, websiteUrl } from '../utils/companyLink';
 import { contrastRatio, readableOnWhite } from '../utils/contrast';
 import { formatDateRange } from '../utils/dateFormat';
+import { CompanyLinkPopup } from './CompanyLinkPopup';
 import { EditableField } from './EditableField';
 import { InterestIcon } from './InterestIcon';
 
@@ -58,6 +60,8 @@ interface ResumeCanvasProps {
   onOpenContactsModal?: () => void;
   readOnly?: boolean;
 }
+
+const LOGO_TILE = 'h-full w-full rounded border border-slate-200 bg-white object-contain p-px';
 
 /** Corner artwork for the `shapes` header: quarter circles, a circle and a square on a 56px grid. */
 const headerShapes = (main: string, accent: string) =>
@@ -91,6 +95,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   const [activeSection, setActiveSection] = useState<SectionType | null>(null);
   const [openSettingsSection, setOpenSettingsSection] = useState<SectionType | null>(null);
   const [editingDateKey, setEditingDateKey] = useState<string | null>(null);
+  const [editingLinkKey, setEditingLinkKey] = useState<string | null>(null);
   const [draggedSection, setDraggedSection] = useState<{ col: ColumnId; sectionType: SectionType } | null>(null);
   const [dragOverSection, setDragOverSection] = useState<SectionType | null>(null);
   const [pageCount, setPageCount] = useState(1);
@@ -1032,6 +1037,34 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     const datesTop = template.entry === 'dates-top';
     const datesRight = template.entry === 'leader' || template.entry === 'dates-right';
     const ruled = template.body === 'ruled';
+    const noun = sectionType === 'education' ? 'school' : sectionType === 'experience' ? 'company' : 'organization';
+    // Once one entry has a logo, the others keep the same space so the titles line up.
+    const showLogos = doc.layout.showLogos !== false && entries.some((e) => entryLogo(e));
+
+    /**
+     * Makes a field a link when `active`: the company name, or the title when there is no company.
+     * The <a> stays while inactive, so typing the first letter doesn't rebuild the field and lose the cursor.
+     */
+    const withLink = (entry: SectionEntry, active: boolean, field: React.ReactNode) => {
+      const href = websiteUrl(entry.url);
+      if (!href) return field;
+      // Sizes for the title row; they do nothing around the company name.
+      const size = `min-w-0 ${template.entry === 'leader' ? '' : 'flex-1'}`;
+      if (!active) return <a className={size}>{field}</a>;
+      return (
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          draggable={false}
+          // While editing, a click places the cursor instead of opening the site.
+          onClick={(e) => !readOnly && e.preventDefault()}
+          className={`${size} underline decoration-slate-400 decoration-1 underline-offset-2`}
+        >
+          {field}
+        </a>
+      );
+    };
 
     return (
       <div className="flex flex-col" style={{ gap: 'calc(var(--d-content-spacing) * 0.8)' }}>
@@ -1039,6 +1072,9 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           const dateKey = `${sectionType}-${entry.id}`;
           const formattedDates = formatDateRange(entry.startDate, entry.endDate, doc.preferences);
           const hasBullets = (entry.bullets || []).some((x) => stripHtmlClean(x));
+          const logo = entryLogo(entry);
+          const hasCompany = Boolean((entry.subtitle || '').trim());
+          const toggleLinkPopup = () => setEditingLinkKey(editingLinkKey === dateKey ? null : dateKey);
           const dates = (formattedDates || (isTimeline && !readOnly)) && (
                   // Only positioned while its popup is open: browsers write positioned elements into the
                   // PDF after the text around them, which separated the dates from the job.
@@ -1169,64 +1205,116 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 </div>
               )}
 
-              {datesTop && dates}
-              <div className={`flex items-baseline justify-between ${template.entry === 'leader' ? 'gap-2' : 'gap-4'}`}>
-                <EditableField
-                  tag="h3"
-                  value={entry.title}
-                  onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
-                  richText={false}
-                  readOnly={readOnly}
-                  placeholder={
-                    sectionType === 'education' ? 'Degree or course' : sectionType === 'experience' ? 'Job title' : 'Title'
-                  }
-                  className={`min-w-0 font-bold leading-snug text-slate-900 ${template.entry === 'leader' ? '' : 'flex-1'}`}
-                  style={{ fontSize: '1.04em' }}
+              {!readOnly && editingLinkKey === dateKey && (
+                <CompanyLinkPopup
+                  entry={entry}
+                  noun={noun}
+                  onChange={(fields) => updateEntry(sectionType, entry.id, (e) => ({ ...e, ...fields }))}
+                  onClose={() => setEditingLinkKey(null)}
                 />
-                {template.entry === 'leader' && dates && (
-                  <span aria-hidden className="min-w-6 flex-1 border-b-2 border-dotted border-slate-400" />
-                )}
-                {datesRight && dates}
-              </div>
+              )}
 
-              <div className="text-slate-700">
-                <EditableField
-                  tag="span"
-                  value={entry.subtitle || ''}
-                  onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, subtitle: v }))}
-                  richText={false}
-                  readOnly={readOnly}
-                  placeholder={sectionType === 'education' ? 'School' : sectionType === 'experience' ? 'Company' : 'Organization'}
-                  className="font-medium"
-                />
-                {isTimeline && entry.location !== undefined && (!readOnly || entry.location) && (
-                  <>
-                    <span className={entry.subtitle && entry.location ? '' : 'print:hidden'}>, </span>
-                    <EditableField
-                      tag="span"
-                      value={entry.location || ''}
-                      onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, location: v }))}
-                      richText={false}
-                      readOnly={readOnly}
-                      placeholder="City, Country"
-                    />
-                  </>
+              <div className={showLogos ? 'flex items-center gap-2.5' : undefined}>
+                {showLogos && (
+                  <div className="h-[2.6em] w-[2.6em] shrink-0">
+                    {logo && readOnly && <img src={logo} alt="" className={LOGO_TILE} />}
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        data-logo-button
+                        onClick={toggleLinkPopup}
+                        title={logo ? 'Edit logo and link' : 'Add a logo'}
+                        aria-label={logo ? 'Edit logo and link' : 'Add a logo'}
+                        className={`h-full w-full cursor-pointer ${
+                          logo ? '' : 'no-print grid place-items-center rounded border border-dashed border-slate-300 text-slate-400 hover:border-teal-500 hover:text-teal-700'
+                        }`}
+                      >
+                        {logo ? <img src={logo} alt="" className={LOGO_TILE} /> : <ImagePlus className="h-3.5 w-3.5" />}
+                      </button>
+                    )}
+                  </div>
                 )}
-                {sectionType === 'education' && (entry.gpa || !readOnly) && (
-                  <>
-                    <span className={entry.gpa ? '' : 'print:hidden'}> | </span>
-                    <EditableField
-                      tag="span"
-                      value={entry.gpa || ''}
-                      onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, gpa: v }))}
-                      richText={false}
-                      readOnly={readOnly}
-                      placeholder="GPA (or similar)"
-                    />
-                  </>
-                )}
+                <div className={showLogos ? 'min-w-0 flex-1' : undefined}>
+                  {datesTop && dates}
+                  <div className={`flex items-baseline justify-between ${template.entry === 'leader' ? 'gap-2' : 'gap-4'}`}>
+                    {withLink(
+                      entry,
+                      !hasCompany,
+                      <EditableField
+                        tag="h3"
+                        value={entry.title}
+                        onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
+                        richText={false}
+                        readOnly={readOnly}
+                        placeholder={
+                          sectionType === 'education' ? 'Degree or course' : sectionType === 'experience' ? 'Job title' : 'Title'
+                        }
+                        className={`min-w-0 font-bold leading-snug text-slate-900 ${template.entry === 'leader' ? '' : 'flex-1'}`}
+                        style={{ fontSize: '1.04em' }}
+                      />
+                    )}
+                    {template.entry === 'leader' && dates && (
+                      <span aria-hidden className="min-w-6 flex-1 border-b-2 border-dotted border-slate-400" />
+                    )}
+                    {datesRight && dates}
+                  </div>
+
+                  <div className="text-slate-700">
+                    {withLink(
+                      entry,
+                      hasCompany,
+                      <EditableField
+                        tag="span"
+                        value={entry.subtitle || ''}
+                        onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, subtitle: v }))}
+                        richText={false}
+                        readOnly={readOnly}
+                        placeholder={sectionType === 'education' ? 'School' : sectionType === 'experience' ? 'Company' : 'Organization'}
+                        className="font-medium"
+                      />
+                    )}
+                    {isTimeline && entry.location !== undefined && (!readOnly || entry.location) && (
+                      <>
+                        <span className={entry.subtitle && entry.location ? '' : 'print:hidden'}>, </span>
+                        <EditableField
+                          tag="span"
+                          value={entry.location || ''}
+                          onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, location: v }))}
+                          richText={false}
+                          readOnly={readOnly}
+                          placeholder="City, Country"
+                        />
+                      </>
+                    )}
+                    {sectionType === 'education' && (entry.gpa || !readOnly) && (
+                      <>
+                        <span className={entry.gpa ? '' : 'print:hidden'}> | </span>
+                        <EditableField
+                          tag="span"
+                          value={entry.gpa || ''}
+                          onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, gpa: v }))}
+                          richText={false}
+                          readOnly={readOnly}
+                          placeholder="GPA (or similar)"
+                        />
+                      </>
+                    )}
+                    {!readOnly && !showLogos && (
+                      <button
+                        type="button"
+                        data-logo-button
+                        onClick={toggleLinkPopup}
+                        className={`no-print ml-2 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-teal-700 cursor-pointer ${
+                          isTimeline && !entry.url && !logo ? '' : 'invisible group-hover/entry:visible focus-visible:visible'
+                        }`}
+                      >
+                        <ImagePlus className="h-3 w-3" /> {entry.url || logo ? 'Edit logo & link' : 'Add logo & link'}
+                      </button>
+                    )}
+                  </div>
+                  {!datesRight && !datesTop && dates}
+                </div>
               </div>
-              {!datesRight && !datesTop && dates}
 
               {entry.description !== undefined && (!isTimeline || entry.description) && (
                 <EditableField
