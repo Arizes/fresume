@@ -1073,7 +1073,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       readOnly || !isTimeline || doc.layout.showLogos === false ? (
         field
       ) : (
-        <CompanyField entry={entry} onChangeEntry={(updater) => updateEntry(sectionType, entry.id, updater)}>
+        <CompanyField entry={entry} education={sectionType === 'education'} onChangeEntry={(updater) => updateEntry(sectionType, entry.id, updater)}>
           {field}
         </CompanyField>
       );
