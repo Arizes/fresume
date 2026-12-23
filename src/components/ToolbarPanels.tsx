@@ -165,6 +165,15 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
                       className="h-4 w-4 accent-teal-600"
                     />
                   </label>
+                  <label className="col-span-2 flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 cursor-pointer">
+                    <span className="font-medium text-slate-700">Show Company Logos</span>
+                    <input
+                      type="checkbox"
+                      checked={doc.layout.showLogos !== false}
+                      onChange={(e) => updateLayout({ showLogos: e.target.checked })}
+                      className="h-4 w-4 accent-teal-600"
+                    />
+                  </label>
                 </div>
               </div>
             )}

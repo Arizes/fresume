@@ -1,6 +1,7 @@
 import { SECTION_MAP } from '../data/presets';
 import { ResumeDocument } from '../types/resume';
 import { formatDateRange } from './dateFormat';
+import { websiteUrl } from './companyLink';
 import { buildDocx, DocxParagraph } from './docx';
 import { visibleSections } from './sectionOrder';
 
@@ -138,8 +139,8 @@ export function exportPlainText(doc: ResumeDocument) {
  */
 export function buildWordParagraphs(doc: ResumeDocument): DocxParagraph[] {
   const out: DocxParagraph[] = [];
-  const add = (style: DocxParagraph['style'], text: string | undefined, bold = false) => {
-    if (text && text.trim()) out.push({ style, runs: [{ text: text.trim(), bold }] });
+  const add = (style: DocxParagraph['style'], text: string | undefined, bold = false, link?: string | null) => {
+    if (text && text.trim()) out.push({ style, runs: [{ text: text.trim(), bold, link: link || undefined }] });
   };
 
   add('Title', doc.header.fullName);
@@ -178,11 +179,18 @@ export function buildWordParagraphs(doc: ResumeDocument): DocxParagraph[] {
       continue;
     }
     for (const e of entries) {
-      add('Entry', stripHtml(e.title), true);
+      const link = websiteUrl(e.url);
+      const company = (e.subtitle || '').trim();
+      add('Entry', stripHtml(e.title), true, company ? undefined : link);
       const dates = formatDateRange(e.startDate, e.endDate, doc.preferences);
-      add('Meta', [e.subtitle, e.location, dates, e.gpa ? `GPA: ${e.gpa}` : ''].filter(Boolean).join(' | '));
+      const details = [e.location, dates, e.gpa ? `GPA: ${e.gpa}` : ''].filter(Boolean).join(' | ');
+      if (company && link) {
+        out.push({ style: 'Meta', runs: [{ text: company, link }, ...(details ? [{ text: ` | ${details}` }] : [])] });
+      } else {
+        add('Meta', [company, details].filter(Boolean).join(' | '));
+      }
       add('Normal', stripHtml(e.description || ''));
-      add('Normal', [e.contactName, e.contactEmail, e.url].filter(Boolean).join(' | '));
+      add('Normal', [e.contactName, e.contactEmail, link ? '' : e.url].filter(Boolean).join(' | '));
       for (const b of e.bullets || []) add('ListBullet', stripHtml(b));
     }
   }

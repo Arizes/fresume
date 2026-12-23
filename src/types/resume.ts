@@ -121,7 +121,10 @@ export interface SectionEntry {
   proficiency?: string;
   gpa?: string;       // education only
   icon?: string;
+  /** Website of the company or school. Its name links here. */
   url?: string;
+  /** Small PNG saved with the resume, so printing needs no other site. */
+  logoDataUrl?: string;
 }
 
 export interface HeaderData {
@@ -162,6 +165,8 @@ export interface LayoutConfig {
   margins: number;       // px (20 to 64)
   contentSpacing: number; // px (8 to 28)
   showListLabels: boolean;
+  /** Company logos beside entries. On unless set to false. */
+  showLogos?: boolean;
   showPhoto: boolean;
   pictureStyle: PictureStyle;
   photoSize: number;     // px (64 to 120)

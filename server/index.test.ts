@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { toClientStream } from './index';
 
 const streamOf = (...parts: string[]) => {
@@ -102,5 +102,46 @@ describe('toClientStream', () => {
   it('reports an answer that hit the length limit', async () => {
     const out = await events(toClientStream(streamOf('data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n')));
     expect(out).toEqual([{ error: 'incomplete' }]);
+  });
+});
+
+describe('logo endpoint', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const look = (domain: string, init: RequestInit = {}) => new Request(`https://example.test/api/logo?domain=${encodeURIComponent(domain)}`, init);
+  const upstream = (status: number, type: string, body: BodyInit = 'x') => {
+    const fetcher = vi.fn(async (_url: string) => new Response(body, { status, headers: { 'Content-Type': type } }));
+    vi.stubGlobal('fetch', fetcher);
+    return fetcher;
+  };
+
+  it('returns the icon of a website', async () => {
+    const fetcher = upstream(200, 'image/png');
+    const res = await worker.fetch(look('WWW.Acme.com'), env());
+    expect([res.status, res.headers.get('Content-Type'), res.headers.get('X-Content-Type-Options')]).toEqual([200, 'image/png', 'nosniff']);
+    expect(fetcher.mock.calls[0][0]).toBe('https://www.google.com/s2/favicons?sz=128&domain=acme.com');
+  });
+
+  it.each([
+    ['a site without an icon', 404, 'image/png', 'x', 404],
+    ['a picture that can carry scripts', 200, 'image/svg+xml', '<svg/>', 502],
+    ['a web page', 200, 'text/html', 'x', 502],
+    ['a huge file', 200, 'image/png', 'x'.repeat(300_001), 502],
+  ])('passes on no picture for %s', async (_name, status, type, body, expected) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    upstream(status, type, body);
+    const res = await worker.fetch(look('acme.com'), env());
+    expect([res.status, res.headers.get('Content-Type')]).toEqual([expected, 'application/json']);
+  });
+
+  it.each([
+    ['an address that is not a website', look('127.0.0.1'), {}, 400],
+    ['extra parameters', look('acme.com&sz=1'), {}, 400],
+    ['another website', look('acme.com', { headers: { 'Sec-Fetch-Site': 'cross-site' } }), {}, 403],
+    ['a POST', look('acme.com', { method: 'POST' }), {}, 405],
+    ['too many lookups', look('acme.com'), { LOGO_LIMITER: { limit: async () => ({ success: false }) } }, 429],
+  ])('refuses %s without fetching', async (_name, request, over, status) => {
+    const fetcher = upstream(200, 'image/png');
+    expect((await worker.fetch(request, env(over))).status).toBe(status);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });
