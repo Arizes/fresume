@@ -624,24 +624,24 @@ export function recommendTemplatesForDoc(
   if (isTech) {
     recs.push({
       templateId: 'precision',
-      reason: 'Swiss-grid technical layout with crisp skill chips and 64/36 balance.',
+      reason: 'Thin lines and an even layout that suit technical roles.',
     });
     recs.push({
       templateId: 'tech',
-      reason: 'Built for engineering roles with strong project and technical skill hierarchy.',
+      reason: 'Puts your technical skills first, then your work history.',
     });
     recs.push({
       templateId: 'modern',
-      reason: 'Clean two-column split that scans smoothly for both recruiters and ATS.',
+      reason: 'Clean and simple, with nothing that gets in the way of your projects.',
     });
   } else if (isCreative) {
     recs.push({
       templateId: 'creative',
-      reason: 'Expressive banner header that highlights portfolio links and visual craft.',
+      reason: 'A bold colour header with your name in the center.',
     });
     recs.push({
       templateId: 'pulse',
-      reason: 'Modern ribbon accent with balanced whitespace for design and marketing roles.',
+      reason: 'Friendly rounded type with a slim colour bar.',
     });
     recs.push({
       templateId: 'impact',
@@ -650,15 +650,15 @@ export function recommendTemplatesForDoc(
   } else if (isExec) {
     recs.push({
       templateId: 'heritage',
-      reason: 'Editorial single-column serif layout suited for leadership and executive scope.',
+      reason: 'A classic centered serif that suits leadership roles.',
     });
     recs.push({
       templateId: 'executive',
-      reason: 'Classic executive framing with clear strategic summary and leadership timeline.',
+      reason: 'Formal serif type with a centered name for senior roles.',
     });
     recs.push({
       templateId: 'impact',
-      reason: 'High-contrast modern executive style that emphasizes measurable outcomes.',
+      reason: 'A strong, high-contrast headline for results-heavy resumes.',
     });
   } else if (isStudent) {
     recs.push({
@@ -671,33 +671,33 @@ export function recommendTemplatesForDoc(
     });
     recs.push({
       templateId: 'foundation',
-      reason: 'Structured 62/38 layout that balances projects with technical skills.',
+      reason: 'Light lines and clear sections for projects and skills.',
     });
   } else if (expCount >= 4 || skillCount >= 10) {
     recs.push({
       templateId: 'foundation',
-      reason: 'Compact 62/38 structure that fits rich experience without crowding.',
+      reason: 'Light lines and room for a long work history.',
     });
     recs.push({
       templateId: 'professional',
-      reason: 'Recruiter-favorite 3-zone header ideal for experienced multi-role careers.',
+      reason: 'Calm corporate look that suits several roles.',
     });
     recs.push({
       templateId: 'minimalist',
-      reason: 'ATS-friendly single-column flow that maximizes breathing room.',
+      reason: 'No lines and lots of white space.',
     });
   } else {
     recs.push({
       templateId: 'modern',
-      reason: 'Versatile modern split layout that works across most industries.',
+      reason: 'A clean layout that works in most industries.',
     });
     recs.push({
       templateId: 'professional',
-      reason: 'Polished corporate look with clear chronology and scannable skills.',
+      reason: 'Calm corporate look with a clear timeline.',
     });
     recs.push({
       templateId: 'minimalist',
-      reason: 'Ultra-clean single-column design optimized for strict ATS parsers.',
+      reason: 'No lines and lots of white space.',
     });
   }
 

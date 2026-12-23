@@ -10,6 +10,7 @@ import {
   Plus,
   RotateCcw,
 } from 'lucide-react';
+import { applyTemplate } from './utils/applyTemplate';
 import { createBlankDocument, createDefaultDocument, createEmptyEntry, createId, isPristineSample, STARTER_TEMPLATE } from './data/defaultDocument';
 import { RoleExamplePreset } from './data/roleExamples';
 import {
@@ -508,20 +509,10 @@ export default function App() {
     const { templateId, fullName, title } = opts;
     const tpl = TEMPLATES.find((t) => t.id === templateId) || (fullName || title ? TEMPLATES.find((t) => t.id === STARTER_TEMPLATE) : undefined);
     if (tpl) {
-      const base = createBlankDocument(fullName ? `${fullName} — Resume` : `${tpl.name} Resume`);
+      const base = applyTemplate(createBlankDocument(fullName ? `${fullName} — Resume` : `${tpl.name} Resume`), tpl);
+      base.updatedAt = base.createdAt;
       if (fullName) base.header.fullName = fullName;
       if (title) base.header.title = title;
-      base.templateId = tpl.id;
-      base.themeId = tpl.defaultThemeId;
-      base.fontId = tpl.defaultFontId;
-      base.layout = {
-        ...base.layout,
-        singleColumn: tpl.defaultSingleColumn,
-        showPhoto: tpl.defaultShowPhoto,
-        pictureStyle: tpl.defaultPictureStyle,
-        ...(tpl.defaultLeftSections ? { leftSections: tpl.defaultLeftSections } : {}),
-        ...(tpl.defaultRightSections ? { rightSections: tpl.defaultRightSections } : {}),
-      };
       for (const section of [...base.layout.leftSections, ...base.layout.rightSections]) {
         if (!base.sections[section]?.length) base.sections[section] = [createEmptyEntry(section)];
       }

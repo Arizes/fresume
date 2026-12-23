@@ -41,12 +41,13 @@ import {
   ResumeDocument,
   SectionEntry,
   SectionType,
+  TemplateHeadingStyle,
 } from '../types/resume';
-import { contrastRatio } from '../utils/contrast';
+import { isBlankEntry, stripHtmlClean } from '../utils/assistant/protocol';
+import { contrastRatio, readableOnWhite } from '../utils/contrast';
 import { formatDateRange } from '../utils/dateFormat';
 import { EditableField } from './EditableField';
 import { InterestIcon } from './InterestIcon';
-import { SectionIcon } from './SectionIcon';
 
 interface ResumeCanvasProps {
   doc: ResumeDocument;
@@ -116,24 +117,57 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     };
   };
 
+  const mainText = readableOnWhite(theme.main);
+  const accentText = readableOnWhite(theme.accent);
+
+  // A page pattern or colour has to reach the paper edge, so those pages print without margins.
+  const hasPageBackground = doc.applyColorToBackground || background.id !== 'none';
   const pageHeightPx = doc.layout.paperSize === 'a4' ? 1123 : 1056;
+  const pageEdgePx = hasPageBackground ? 0 : Math.round(doc.layout.margins * 0.9);
+  // The first page starts at the paper edge so a coloured header can reach it.
+  const firstPagePx = pageHeightPx - pageEdgePx;
+  const nextPagePx = pageHeightPx - 2 * pageEdgePx;
 
   // Track multi-page height so we can render subtle page-break indicators (hidden in print)
   useEffect(() => {
     if (readOnly || !articleRef.current) return;
     const el = articleRef.current;
     const measure = () => {
-      const h = el.scrollHeight;
-      setPageCount(Math.max(1, Math.ceil((h - 4) / pageHeightPx)));
+      // The empty space under the last section does not need a page of its own.
+      const last = Math.max(...Array.from(el.querySelectorAll('.fresumey-body > *, header'), (n) => {
+        const box = n as HTMLElement;
+        return box.offsetHeight ? box.offsetTop + box.offsetHeight : 0;
+      }));
+      // Unfilled fields and sections show in the editor but not on paper.
+      const unprinted = Array.from(el.querySelectorAll('header .print\\:hidden, .fresumey-body .print\\:hidden'), (n) =>
+        n.parentElement?.closest('.print\\:hidden') || getComputedStyle(n).display.startsWith('inline')
+          ? 0
+          : (n as HTMLElement).offsetHeight
+      ).reduce((sum, height) => sum + height, 0);
+      const h = doc.type === 'resume' ? last - unprinted : el.scrollHeight - doc.layout.margins;
+      setPageCount(Math.max(1, 1 + Math.ceil((h - firstPagePx) / nextPagePx)));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [readOnly, pageHeightPx, doc]);
+  }, [readOnly, firstPagePx, nextPagePx, doc]);
 
-  const baseRatio = template.defaultSingleColumn ? 55 : template.defaultLeftRatio;
-  const computedLeftPct = Math.min(76, Math.max(26, baseRatio + doc.layout.columnBalance * 1.4));
+  const pageLabel =
+    doc.layout.pageNumberFormat === 'slash'
+      ? 'counter(page) "/" counter(pages)'
+      : '"Page " counter(page) " of " counter(pages)';
+  const pageCss = `@media print {
+    @page { margin: ${pageEdgePx}px 0; ${
+      doc.layout.showPageNumber && pageCount > 1
+        ? `@bottom-right { content: ${pageLabel}; font: 11px sans-serif; color: #64748b; padding-right: ${doc.layout.margins}px; }`
+        : ''
+    } }
+    @page :first { margin-top: 0; }
+  }`;
+
+  const sidebarOnLeft = !doc.layout.leftSections.includes('experience') && doc.layout.rightSections.includes('experience');
+  const computedLeftPct = Math.min(76, Math.max(26, (sidebarOnLeft ? 34 : 62) + doc.layout.columnBalance * 1.4));
 
   const bgImage = background.cssPattern(doc.applyColorToBackground ? theme.accent : theme.main);
 
@@ -416,74 +450,20 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     (c) => c.alwaysShow || Boolean((doc.header[c.key] as string)?.trim())
   );
 
-  const renderContactList = (opts: {
-    layout: 'row' | 'column' | 'grid-2';
-    align?: 'left' | 'right' | 'center';
-    onDark?: boolean;
-    iconBox?: 'none' | 'solid-dark' | 'outline-circle' | 'outline-square';
-    className?: string;
-  }) => {
-    const { layout, align = 'left', onDark = false, iconBox = 'none', className = '' } = opts;
-    const containerCls =
-      layout === 'grid-2'
-        ? 'grid grid-cols-2 gap-x-4 gap-y-1.5'
-        : layout === 'column'
-        ? `flex flex-col gap-1.5 ${align === 'right' ? 'items-end text-right' : 'items-start'}`
-        : `flex flex-wrap gap-x-4 gap-y-1.5 ${align === 'center' ? 'justify-center' : ''}`;
-
+  /** Contact details as one line of text: "email | phone | city". */
+  const renderContactList = (centered: boolean, color: string) => {
     return (
+      // Only positioned on hover, and no `opacity`: browsers write such text into the PDF out of order.
       <div
-        className={`group/contacts relative text-[0.84em] ${containerCls} ${className}`}
-        style={{ color: onDark ? 'rgba(255,255,255,0.92)' : '#334155' }}
+        className={`group/contacts flex flex-wrap gap-x-2 gap-y-0.5 text-[0.93em] hover:relative ${centered ? 'justify-center' : ''}`}
+        style={{ color }}
       >
-        {visibleContacts.map((item) => {
+        {visibleContacts.map((item, idx) => {
           const val = (doc.header[item.key] as string) || '';
-          const iconEl =
-            iconBox === 'solid-dark' ? (
-              <span
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-white"
-                style={{ backgroundColor: 'var(--d-color-main)' }}
-              >
-                {item.icon}
-              </span>
-            ) : iconBox === 'outline-circle' ? (
-              <span
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
-                style={{
-                  borderColor: onDark ? 'rgba(255,255,255,0.55)' : 'var(--d-color-main)',
-                  color: onDark ? '#ffffff' : 'var(--d-color-main)',
-                }}
-              >
-                {item.icon}
-              </span>
-            ) : iconBox === 'outline-square' ? (
-              <span
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded border"
-                style={{
-                  borderColor: onDark ? 'rgba(255,255,255,0.55)' : 'var(--d-color-accent)',
-                  color: onDark ? '#ffffff' : 'var(--d-color-accent)',
-                }}
-              >
-                {item.icon}
-              </span>
-            ) : (
-              <span
-                style={{
-                  color: onDark ? 'rgba(255,255,255,0.88)' : 'var(--d-color-accent)',
-                }}
-              >
-                {item.icon}
-              </span>
-            );
-
+          if (readOnly && !val) return null;
+          const separate = Boolean(val) && visibleContacts.slice(idx + 1).some((c) => doc.header[c.key]);
           return (
-            <div
-              key={item.key}
-              className={`flex items-center gap-1.5 ${
-                align === 'right' && layout === 'column' ? 'flex-row-reverse' : ''
-              }`}
-            >
-              {iconEl}
+            <span key={item.key} className="flex gap-x-2">
               <EditableField
                 tag="span"
                 value={val}
@@ -492,7 +472,12 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 readOnly={readOnly}
                 placeholder={item.placeholder}
               />
-            </div>
+              {idx < visibleContacts.length - 1 && (separate || !readOnly) && (
+                <span className={separate ? '' : 'print:hidden'} style={{ color: `${color}80` }}>
+                  |
+                </span>
+              )}
+            </span>
           );
         })}
 
@@ -509,17 +494,11 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     );
   };
 
-  const renderPhoto = (opts?: {
-    sizePx?: number;
-    borderColor?: string;
-    extraClass?: string;
-    forceShow?: boolean;
-  }) => {
-    if (!doc.layout.showPhoto && !opts?.forceShow) return null;
+  const renderPhoto = (borderColor: string) => {
     const photoClass = `photo-${doc.layout.pictureStyle}`;
     const hasPhoto = Boolean(doc.header.photoDataUrl);
     const src = doc.header.photoDataUrl || DEFAULT_AVATAR_SVG(theme.main, theme.accent);
-    const size = opts?.sizePx ? `${opts.sizePx}px` : 'var(--d-photo-size)';
+    const size = 'var(--d-photo-size)';
     const removePhoto = () =>
       onChangeDoc((prev) => ({ ...prev, updatedAt: new Date().toISOString(), header: { ...prev.header, photoDataUrl: undefined } }));
     const hidePhoto = () =>
@@ -528,8 +507,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       'inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-semibold leading-none text-slate-700 hover:bg-slate-100 cursor-pointer';
 
     return (
-      // The placeholder silhouette is only a hint while editing; it never prints.
-      <div className={`group/photo relative shrink-0 ${hasPhoto ? '' : 'no-print'} ${opts?.extraClass || ''}`}>
+      <div className="group/photo relative shrink-0">
         {!readOnly && (
           <div
             className="no-print absolute left-1/2 top-[calc(100%-2px)] z-20 hidden -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-md border border-slate-200 bg-white p-0.5 shadow-md group-hover/photo:flex group-focus-within/photo:flex"
@@ -568,7 +546,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           style={{
             width: size,
             height: size,
-            borderColor: opts?.borderColor || 'var(--d-color-accent)',
+            borderColor,
             backgroundColor: '#f8fafc',
           }}
           title={readOnly ? undefined : hasPhoto ? 'Click to change your photo' : 'Click to upload a photo (optional)'}
@@ -582,7 +560,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   // =========================================================================
   // ALL 11 AUTHENTIC SECTION HEADING STYLES (with real icons & decorators)
   // =========================================================================
-  const renderSectionHeading = (sectionType: SectionType, onDark = false) => {
+  const renderSectionHeading = (sectionType: SectionType) => {
     const title = doc.sectionTitles[sectionType] || getSectionMeta(sectionType).label;
     const updateTitle = (val: string) =>
       onChangeDoc((prev) => ({
@@ -590,218 +568,28 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         sectionTitles: { ...prev.sectionTitles, [sectionType]: val },
       }));
 
-    const textEl = (
-      <EditableField
-        tag="h2"
-        value={title}
-        onChange={updateTitle}
-        richText={false}
-        readOnly={readOnly}
-        className="font-bold tracking-wide uppercase"
-        style={{ fontSize: '1.03em' }}
-      />
-    );
+    const look: Record<TemplateHeadingStyle, { className: string; style: React.CSSProperties }> = {
+      plain: { className: '', style: { color: accentText } },
+      rule: { className: 'border-b-[1.5px] pb-0.5', style: { color: mainText, borderColor: mainText } },
+      'accent-rule': { className: 'border-b-[1.5px] pb-0.5', style: { color: accentText, borderColor: accentText } },
+      hairline: { className: 'border-b border-slate-300 pb-0.5', style: { color: mainText } },
+      'line-above': { className: 'border-t border-slate-400 pt-1.5', style: { color: mainText } },
+      band: { className: 'px-2 py-1', style: { color: mainText, backgroundColor: 'var(--d-color-main-muted)' } },
+      centered: { className: 'border-b border-slate-300 pb-0.5 text-center', style: { color: mainText } },
+    };
+    const { className, style } = look[template.heading];
 
-    const style = template.headingStyle;
-
-    if (style === 'none-stark') {
-      return (
-        <div
-          className="mb-2.5"
-          style={{ color: onDark ? '#ffffff' : '#0f172a' }}
-        >
-          {textEl}
-        </div>
-      );
-    }
-
-    if (style === 'dark-underline') {
-      return (
-        <div
-          className="mb-2.5 border-b-2 pb-1"
-          style={{
-            borderColor: onDark ? 'rgba(255,255,255,0.45)' : 'var(--d-color-main)',
-            color: onDark ? '#ffffff' : 'var(--d-color-main)',
-          }}
-        >
-          {textEl}
-        </div>
-      );
-    }
-
-    if (style === 'accent-underline') {
-      return (
-        <div
-          className="mb-2.5 border-b-2 pb-1"
-          style={{
-            borderColor: 'var(--d-color-accent)',
-            color: onDark ? '#ffffff' : 'var(--d-color-accent)',
-          }}
-        >
-          {textEl}
-        </div>
-      );
-    }
-
-    if (style === 'circle-icon') {
-      return (
-        <div className="mb-2.5 flex items-center gap-2.5">
-          <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
-            style={
-              onDark
-                ? { border: '1.5px solid rgba(255,255,255,0.85)', color: '#ffffff' }
-                : { backgroundColor: 'var(--d-color-main)', color: '#ffffff' }
-            }
-          >
-            <SectionIcon type={sectionType} className="h-3.5 w-3.5" />
-          </span>
-          <div style={{ color: onDark ? '#ffffff' : 'var(--d-color-main)' }}>{textEl}</div>
-        </div>
-      );
-    }
-
-    if (style === 'circle-icon-ruled') {
-      return (
-        <div className="mb-2.5 flex items-center gap-2.5 border-b border-slate-200 pb-1.5">
-          <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white"
-            style={{ backgroundColor: 'var(--d-color-main)' }}
-          >
-            <SectionIcon type={sectionType} className="h-3 w-3" />
-          </span>
-          <div style={{ color: onDark ? '#ffffff' : 'var(--d-color-main)' }}>{textEl}</div>
-        </div>
-      );
-    }
-
-    if (style === 'circle-outline-icon') {
-      return (
-        <div className="mb-2.5 flex items-center gap-2.5">
-          <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2"
-            style={{
-              borderColor: 'var(--d-color-main)',
-              color: 'var(--d-color-main)',
-            }}
-          >
-            <SectionIcon type={sectionType} className="h-3.5 w-3.5" />
-          </span>
-          <div style={{ color: 'var(--d-color-main)' }}>{textEl}</div>
-        </div>
-      );
-    }
-
-    if (style === 'diamond-ring-arrow') {
-      return (
-        <div className="mb-3 flex items-center gap-2.5">
-          <div className="relative flex h-7 w-7 shrink-0 items-center justify-center">
-            <span
-              className="absolute inset-0.5 rotate-45 rounded-[3px] border"
-              style={{ borderColor: 'var(--d-color-accent)' }}
-            />
-            <span
-              className="absolute inset-1.5 rotate-45 rounded-[2px] border"
-              style={{ borderColor: 'var(--d-color-main)', opacity: 0.45 }}
-            />
-            <span className="relative z-10" style={{ color: 'var(--d-color-accent)' }}>
-              <SectionIcon type={sectionType} className="h-3 w-3" />
-            </span>
-          </div>
-          <div className="shrink-0" style={{ color: 'var(--d-color-accent)' }}>
-            {textEl}
-          </div>
-          <div className="flex flex-1 items-center">
-            <div className="h-px flex-1 bg-slate-300" />
-            <span
-              className="h-1.5 w-1.5 rotate-45"
-              style={{ backgroundColor: 'var(--d-color-accent)' }}
-            />
-          </div>
-        </div>
-      );
-    }
-
-    if (style === 'square-outline-triangle') {
-      return (
-        <div className="mb-2.5 flex items-center gap-2.5">
-          <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded border-2"
-            style={{ borderColor: 'var(--d-color-main)', color: 'var(--d-color-main)' }}
-          >
-            <SectionIcon type={sectionType} className="h-3 w-3" />
-          </span>
-          <div className="shrink-0" style={{ color: 'var(--d-color-main)' }}>
-            {textEl}
-          </div>
-          <div className="flex flex-1 items-center">
-            <div className="h-px flex-1 bg-slate-400" />
-            <span
-              className="h-0 w-0 border-y-[4px] border-l-[6px] border-y-transparent"
-              style={{ borderLeftColor: 'var(--d-color-main)' }}
-            />
-          </div>
-        </div>
-      );
-    }
-
-    if (style === 'square-filled-icon') {
-      return (
-        <div className="mb-2.5 flex items-center gap-2.5">
-          <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white shadow-xs"
-            style={{ backgroundColor: 'var(--d-color-main)' }}
-          >
-            <SectionIcon type={sectionType} className="h-3.5 w-3.5" />
-          </span>
-          <div style={{ color: 'var(--d-color-main)' }}>{textEl}</div>
-        </div>
-      );
-    }
-
-    if (style === 'triple-bar-icon') {
-      return (
-        <div className="mb-2.5 flex items-center gap-2">
-          <div className="flex items-center gap-[2px]">
-            <span className="h-5 w-[2.5px] rounded-full" style={{ backgroundColor: 'var(--d-color-accent)' }} />
-            <span className="h-5 w-[2.5px] rounded-full" style={{ backgroundColor: 'var(--d-color-accent)', opacity: 0.7 }} />
-            <span className="h-5 w-[2.5px] rounded-full" style={{ backgroundColor: 'var(--d-color-main)' }} />
-          </div>
-          <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-white"
-            style={{ backgroundColor: 'var(--d-color-main)' }}
-          >
-            <SectionIcon type={sectionType} className="h-3 w-3" />
-          </span>
-          <div className="shrink-0" style={{ color: 'var(--d-color-main)' }}>
-            {textEl}
-          </div>
-          <div className="ml-1 flex flex-1 items-center gap-1">
-            <div className="h-[2px] w-10" style={{ backgroundColor: 'var(--d-color-accent)' }} />
-            <div className="h-px flex-1 bg-slate-200" />
-          </div>
-        </div>
-      );
-    }
-
-    // double-diamond-icon (Combined)
     return (
-      <div className="mb-2.5 flex items-center gap-3">
-        <div className="relative flex h-7 w-7 shrink-0 items-center justify-center">
-          <span
-            className="absolute left-1.5 top-0.5 h-5 w-5 rotate-45 rounded-[2px]"
-            style={{ backgroundColor: 'var(--d-color-accent)', opacity: 0.85 }}
-          />
-          <span
-            className="relative z-10 flex h-5 w-5 -translate-x-0.5 rotate-45 items-center justify-center rounded-[2px] text-white"
-            style={{ backgroundColor: 'var(--d-color-main)' }}
-          >
-            <span className="-rotate-45">
-              <SectionIcon type={sectionType} className="h-3 w-3" />
-            </span>
-          </span>
-        </div>
-        <div style={{ color: 'var(--d-color-main)' }}>{textEl}</div>
+      <div className={`mb-1.5 ${className}`} style={style}>
+        <EditableField
+          tag="h2"
+          value={title}
+          onChange={updateTitle}
+          richText={false}
+          readOnly={readOnly}
+          className="font-bold uppercase"
+          style={{ fontSize: '1.06em' }}
+        />
       </div>
     );
   };
@@ -812,8 +600,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   const renderRatingIndicator = (
     level: number,
     style: RatingStyle,
-    onSetLevel: (next: number) => void,
-    onDark = false
+    onSetLevel: (next: number) => void
   ) => {
     if (style === 'minimal') return null;
 
@@ -831,8 +618,6 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 backgroundColor:
                   n <= level
                     ? 'var(--d-color-accent)'
-                    : onDark
-                    ? 'rgba(255,255,255,0.2)'
                     : '#e2e8f0',
               }}
             />
@@ -855,8 +640,6 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 backgroundColor:
                   n <= level
                     ? 'var(--d-color-accent)'
-                    : onDark
-                    ? 'rgba(255,255,255,0.22)'
                     : '#e2e8f0',
               }}
             />
@@ -893,70 +676,56 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   };
 
   // =========================================================================
-  // BULLET MARKER RENDERER (authentic per-template bullets)
+  // BULLET MARKER
   // =========================================================================
-  const renderBulletMarker = () => {
-    switch (template.bulletStyle) {
-      case 'hollow-circle':
-        return (
-          <span
-            className="mt-[0.46em] h-[6px] w-[6px] shrink-0 rounded-full border-[1.5px]"
-            style={{ borderColor: 'var(--d-color-accent)' }}
-          />
-        );
-      case 'accent-dot':
-        return (
-          <span
-            className="mt-[0.48em] h-[5px] w-[5px] shrink-0 rounded-full"
-            style={{ backgroundColor: 'var(--d-color-accent)' }}
-          />
-        );
-      case 'accent-square':
-        return (
-          <span
-            className="mt-[0.48em] h-[5px] w-[5px] shrink-0 rounded-[1px]"
-            style={{ backgroundColor: 'var(--d-color-accent)' }}
-          />
-        );
-      case 'accent-triangle':
-        return (
-          <span
-            className="mt-[0.4em] h-0 w-0 shrink-0 border-y-[4px] border-l-[6px] border-y-transparent"
-            style={{ borderLeftColor: 'var(--d-color-accent)' }}
-          />
-        );
-      case 'dash':
-        return (
-          <span
-            className="mt-[0.62em] h-[1.5px] w-[6px] shrink-0 rounded-full"
-            style={{ backgroundColor: 'currentColor' }}
-          />
-        );
-      case 'dash-bracket':
-        return (
-          <span
-            className="mt-[0.62em] h-[1.5px] w-[7px] shrink-0 rounded-full"
-            style={{ backgroundColor: 'var(--d-color-accent)' }}
-          />
-        );
-      default:
-        return <span className="mt-[0.48em] h-[4.5px] w-[4.5px] shrink-0 rounded-full bg-slate-500" />;
-    }
-  };
+  // A real character, so the PDF text shows where each bullet starts.
+  const bulletMarker = (
+    <span className="shrink-0 select-none" style={{ color: accentText }}>
+      {template.bullet === 'dash' ? '–' : '•'}
+    </span>
+  );
 
   // =========================================================================
   // SECTION CONTENT RENDERER (Skills, Languages, Tags, Timeline, Simple)
   // =========================================================================
-  const renderSectionContent = (sectionType: SectionType, onDark = false) => {
+  const renderSectionContent = (sectionType: SectionType) => {
     const meta = getSectionMeta(sectionType);
     const entries = doc.sections[sectionType] || [];
     const customSettings = doc.sectionSettings[sectionType];
     const ratingStyle: RatingStyle = customSettings?.ratingStyle || 'pills';
-    const showIcons = customSettings?.showIcons ?? true;
+    const showIcons = customSettings?.showIcons ?? false;
+    const isRated = ratingStyle === 'bars' || ratingStyle === 'dots' || ratingStyle === 'stars';
+
+    /** Entries as running text: "Excel, Salesforce, Forecasting". */
+    const renderInlineList = (renderItem: (entry: SectionEntry) => React.ReactNode) => (
+      <div className="text-slate-800">
+        {entries.map((entry, idx) => {
+          const blank = !stripHtmlClean(entry.title);
+          const last = !entries.slice(idx + 1).some((e) => stripHtmlClean(e.title));
+          if (readOnly && blank) return null;
+          return (
+            <span key={entry.id} className={`group/item ${blank ? 'print:hidden' : ''}`}>
+              {renderItem(entry)}
+              {!readOnly && (
+                <button
+                  type="button"
+                  aria-label={`Delete ${stripHtmlClean(entry.title) || 'entry'}`}
+                  onClick={() => deleteEntry(sectionType, entry.id)}
+                  className="no-print hidden px-0.5 text-slate-400 hover:text-rose-500 group-hover/item:inline cursor-pointer"
+                >
+                  ×
+                </button>
+              )}
+              {!last && ', '}
+            </span>
+          );
+        })}
+      </div>
+    );
 
     // 1. SKILLS (Respects explicit ratingStyle bars/dots/stars/minimal, OR template-native skillDisplay)
     if (meta?.kind === 'skills') {
-      if (ratingStyle === 'bars' || ratingStyle === 'dots' || ratingStyle === 'stars') {
+      if (isRated) {
         return (
           <div className="space-y-2">
             {entries.map((entry) => (
@@ -968,7 +737,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                     onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
                     richText={false}
                     readOnly={readOnly}
-                    className={`font-medium ${onDark ? 'text-white' : 'text-slate-800'}`}
+                    className={`font-medium text-slate-800`}
                     placeholder="Skill"
                   />
                   <div className="flex items-center gap-1.5">
@@ -976,8 +745,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       renderRatingIndicator(
                         entry.level || 4,
                         ratingStyle,
-                        (lvl) => updateEntry(sectionType, entry.id, (e) => ({ ...e, level: lvl })),
-                        onDark
+                        (lvl) => updateEntry(sectionType, entry.id, (e) => ({ ...e, level: lvl }))
                       )}
                     {!readOnly && (
                       <button
@@ -994,8 +762,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   renderRatingIndicator(
                     entry.level || 4,
                     'bars',
-                    (lvl) => updateEntry(sectionType, entry.id, (e) => ({ ...e, level: lvl })),
-                    onDark
+                    (lvl) => updateEntry(sectionType, entry.id, (e) => ({ ...e, level: lvl }))
                   )}
               </div>
             ))}
@@ -1003,199 +770,83 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         );
       }
 
-      const sd = ratingStyle === 'minimal' ? 'borderless-inline' : template.skillDisplay;
-
-      if (sd === 'plain-grid') {
-        return (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
-            {entries.map((entry) => (
-              <div key={entry.id} className="group/item flex items-center justify-between gap-1">
-                <EditableField
-                  tag="span"
-                  value={entry.title}
-                  onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
-                  richText={false}
-                  readOnly={readOnly}
-                  className={`font-medium ${onDark ? 'text-white/95' : 'text-slate-800'}`}
-                />
-                {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={() => deleteEntry(sectionType, entry.id)}
-                    className="no-print hidden text-slate-400 hover:text-rose-500 group-hover/item:inline cursor-pointer"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        );
-      }
-
-      if (sd === 'borderless-inline') {
-        return (
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {entries.map((entry, idx) => (
-              <div key={entry.id} className="group/item flex items-center gap-1.5">
-                <EditableField
-                  tag="span"
-                  value={entry.title}
-                  onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
-                  richText={false}
-                  readOnly={readOnly}
-                  className={`font-medium ${onDark ? 'text-white' : 'text-slate-800'}`}
-                />
-                {idx < entries.length - 1 && <span className="text-slate-300">•</span>}
-                {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={() => deleteEntry(sectionType, entry.id)}
-                    className="no-print hidden text-slate-400 hover:text-rose-500 group-hover/item:inline cursor-pointer"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        );
-      }
-
-      if (sd === 'stacked-tinted' || sd === 'stacked-gray') {
-        return (
-          <div className="flex flex-col gap-1.5">
-            {entries.map((entry) => (
-              <div
-                key={entry.id}
-                className="group/item flex items-center justify-between rounded px-2.5 py-1 text-[0.88em] font-medium"
-                style={
-                  sd === 'stacked-gray'
-                    ? { backgroundColor: '#64748b', color: '#ffffff' }
-                    : onDark
-                    ? { backgroundColor: 'rgba(255,255,255,0.16)', color: '#ffffff' }
-                    : { backgroundColor: 'var(--d-color-main-muted)', color: 'var(--d-color-main)' }
-                }
-              >
-                <EditableField
-                  tag="span"
-                  value={entry.title}
-                  onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
-                  richText={false}
-                  readOnly={readOnly}
-                />
-                {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={() => deleteEntry(sectionType, entry.id)}
-                    className="no-print hidden opacity-70 hover:opacity-100 group-hover/item:inline cursor-pointer"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        );
-      }
-
-      // filled-pills | outlined-chips | outlined-capsules
-      const isFilled = sd === 'filled-pills';
-      const isSoft = sd === 'soft-pills';
-      const isCapsule = sd === 'outlined-capsules';
-
-      return (
-        <div className="flex flex-wrap gap-1.5">
-          {entries.map((entry) => (
-            <div
-              key={entry.id}
-              className={`group/item relative flex items-center gap-1 px-2.5 py-1 text-[0.87em] font-medium ${
-                isCapsule ? 'rounded-full border' : isFilled || isSoft ? 'rounded' : 'rounded border'
-              }`}
-              style={
-                isSoft
-                  ? {
-                      backgroundColor: onDark
-                        ? 'rgba(255,255,255,0.18)'
-                        : 'color-mix(in srgb, var(--d-color-main) 40%, #ffffff)',
-                      color: onDark ? '#ffffff' : '#000000',
-                    }
-                  : isFilled
-                  ? {
-                      backgroundColor: onDark ? 'rgba(255,255,255,0.18)' : 'var(--d-color-main)',
-                      color: '#ffffff',
-                    }
-                  : {
-                      borderColor: onDark ? 'rgba(255,255,255,0.45)' : '#94a3b8',
-                      color: onDark ? '#ffffff' : '#1e293b',
-                      backgroundColor: onDark ? 'transparent' : '#ffffff',
-                    }
-              }
-            >
-              <EditableField
-                tag="span"
-                value={entry.title}
-                onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
-                richText={false}
-                readOnly={readOnly}
-                placeholder="Skill"
-              />
-              {!readOnly && (
-                <button
-                  type="button"
-                  onClick={() => deleteEntry(sectionType, entry.id)}
-                  className="no-print ml-0.5 hidden rounded-full p-0.5 opacity-70 hover:opacity-100 group-hover/item:inline-flex cursor-pointer"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      );
+      return renderInlineList((entry) => (
+        <EditableField
+          tag="span"
+          value={entry.title}
+          onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
+          richText={false}
+          readOnly={readOnly}
+          placeholder="Skill"
+        />
+      ));
     }
 
     // 2. LANGUAGES
     if (meta?.kind === 'languages') {
-      const langMode = template.languageStyle;
-      const gridCls =
-        langMode === 'grid-3'
-          ? doc.layout.singleColumn
-            ? 'grid grid-cols-3 gap-3'
-            : 'grid grid-cols-1 gap-2.5'
-          : langMode === 'grid-2' || langMode === 'bars'
-          ? doc.layout.singleColumn
-            ? 'grid grid-cols-2 gap-3'
-            : 'grid grid-cols-2 gap-2.5'
-          : 'space-y-2.5';
+      const shortLevel = (p: string) => p.replace(/ Proficiency$/i, '');
+      const levelOf = (entry: SectionEntry) =>
+        entry.level ?? [5, 5, 4, 3, 2][LANGUAGE_PROFICIENCIES.indexOf(entry.proficiency || '')] ?? 0;
+      const renderName = (entry: SectionEntry) => (
+        <EditableField
+          tag="span"
+          value={entry.title}
+          onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
+          richText={false}
+          readOnly={readOnly}
+          className="font-semibold text-slate-800"
+          placeholder="Language"
+        />
+      );
+      const renderLevel = (entry: SectionEntry) => {
+        const level = entry.proficiency || '';
+        if (readOnly) return level ? <span> ({shortLevel(level)})</span> : null;
+        return (
+          <>
+            {level && <span className="hidden print:inline"> ({shortLevel(level)})</span>}
+            <select
+              value={level}
+              aria-label="Language level"
+              onChange={(e) =>
+                updateEntry(sectionType, entry.id, (item) => ({
+                  ...item,
+                  proficiency: e.target.value,
+                  level: undefined,
+                }))
+              }
+              className="no-print ml-1 field-sizing-content appearance-none bg-transparent text-slate-600 focus:outline-none cursor-pointer"
+            >
+              {!level && <option value="">Choose a level</option>}
+              {[...new Set([...(level ? [level] : []), ...LANGUAGE_PROFICIENCIES])].map((p) => (
+                <option key={p} value={p}>
+                  {shortLevel(p)}
+                </option>
+              ))}
+            </select>
+          </>
+        );
+      };
+
+      if (!isRated) return renderInlineList((entry) => <>{renderName(entry)}{renderLevel(entry)}</>);
 
       return (
-        <div className={gridCls}>
+        <div className="space-y-1.5">
           {entries.map((entry) => (
-            <div key={entry.id} className="group/item relative">
+            <div key={entry.id} className={`group/item ${isBlankEntry(entry) ? 'print:hidden' : ''}`}>
               <div className="flex items-center justify-between gap-2">
-                <EditableField
-                  tag="span"
-                  value={entry.title}
-                  onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
-                  richText={false}
-                  readOnly={readOnly}
-                  className={`font-semibold ${onDark ? 'text-white' : 'text-slate-800'}`}
-                  placeholder="Language"
-                />
+                <span>
+                  {renderName(entry)}
+                  {renderLevel(entry)}
+                </span>
                 <div className="flex items-center gap-1">
-                  {customSettings?.ratingStyle &&
-                    customSettings.ratingStyle !== 'pills' &&
-                    customSettings.ratingStyle !== 'bars' &&
-                    renderRatingIndicator(
-                      entry.level ?? (entry.proficiency ? 4 : 0),
-                      customSettings.ratingStyle,
-                      (lvl) => updateEntry(sectionType, entry.id, (e) => ({ ...e, level: lvl })),
-                      onDark
+                  {ratingStyle !== 'bars' &&
+                    renderRatingIndicator(levelOf(entry), ratingStyle, (lvl) =>
+                      updateEntry(sectionType, entry.id, (e) => ({ ...e, level: lvl }))
                     )}
                   {!readOnly && (
                     <button
                       type="button"
+                      aria-label="Delete language"
                       onClick={() => deleteEntry(sectionType, entry.id)}
                       className="no-print hidden text-slate-400 hover:text-rose-500 group-hover/item:inline-flex cursor-pointer"
                     >
@@ -1204,49 +855,10 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   )}
                 </div>
               </div>
-
-              {(langMode === 'bars' || customSettings?.ratingStyle === 'bars') &&
-                renderRatingIndicator(
-                  entry.level ?? (entry.proficiency ? 4 : 0),
-                  'bars',
-                  (lvl) => updateEntry(sectionType, entry.id, (e) => ({ ...e, level: lvl })),
-                  onDark
+              {ratingStyle === 'bars' &&
+                renderRatingIndicator(levelOf(entry), 'bars', (lvl) =>
+                  updateEntry(sectionType, entry.id, (e) => ({ ...e, level: lvl }))
                 )}
-
-              {readOnly ? (
-                <div
-                  className="mt-0.5 text-[0.82em] italic"
-                  style={{ color: onDark ? 'rgba(255,255,255,0.72)' : '#64748b' }}
-                >
-                  {entry.proficiency}
-                </div>
-              ) : (
-                <select
-                  value={entry.proficiency || ''}
-                  aria-label="Language level"
-                  onChange={(e) =>
-                    updateEntry(sectionType, entry.id, (item) => ({
-                      ...item,
-                      proficiency: e.target.value,
-                    }))
-                  }
-                  className={`mt-0.5 w-full appearance-none bg-transparent text-[0.82em] italic focus:outline-none cursor-pointer ${
-                    entry.proficiency ? '' : 'no-print'
-                  }`}
-                  style={{ color: onDark ? 'rgba(255,255,255,0.75)' : '#64748b' }}
-                >
-                  {!entry.proficiency && (
-                    <option value="" className="text-slate-900">
-                      Choose a level
-                    </option>
-                  )}
-                  {LANGUAGE_PROFICIENCIES.map((p) => (
-                    <option key={p} value={p} className="text-slate-900">
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              )}
             </div>
           ))}
         </div>
@@ -1255,63 +867,34 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
     // 3. TAGS (Interests & Causes with icons)
     if (meta?.kind === 'tags') {
-      return (
-        <div className="flex flex-wrap gap-1.5">
-          {entries.map((entry) => (
-            <div
-              key={entry.id}
-              className="group/item flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[0.87em]"
-              style={
-                onDark
-                  ? {
-                      borderColor: 'rgba(255,255,255,0.22)',
-                      backgroundColor: 'rgba(255,255,255,0.1)',
-                      color: '#ffffff',
-                    }
-                  : {
-                      borderColor: 'var(--d-color-main-muted)',
-                      backgroundColor: 'var(--d-color-main-faint)',
-                      color: '#334155',
-                    }
-              }
+      return renderInlineList((entry) => (
+        <>
+          {showIcons && (
+            <button
+              type="button"
+              disabled={readOnly}
+              title={readOnly ? undefined : 'Click to cycle icon'}
+              onClick={() => {
+                const idx = INTEREST_ICONS.indexOf(entry.icon || 'Compass');
+                const nextIcon = INTEREST_ICONS[(idx + 1) % INTEREST_ICONS.length];
+                updateEntry(sectionType, entry.id, (e) => ({ ...e, icon: nextIcon }));
+              }}
+              className={`mr-1 inline-block align-[-0.15em] ${readOnly ? '' : 'cursor-pointer'}`}
+              style={{ color: accentText }}
             >
-              {showIcons && (
-                <button
-                  type="button"
-                  disabled={readOnly}
-                  title={readOnly ? undefined : 'Click to cycle icon'}
-                  onClick={() => {
-                    const idx = INTEREST_ICONS.indexOf(entry.icon || 'Compass');
-                    const nextIcon = INTEREST_ICONS[(idx + 1) % INTEREST_ICONS.length];
-                    updateEntry(sectionType, entry.id, (e) => ({ ...e, icon: nextIcon }));
-                  }}
-                  className={readOnly ? '' : 'cursor-pointer'}
-                  style={{ color: 'var(--d-color-accent)' }}
-                >
-                  <InterestIcon name={entry.icon} className="h-3.5 w-3.5" />
-                </button>
-              )}
-              <EditableField
-                tag="span"
-                value={entry.title}
-                onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
-                richText={false}
-                readOnly={readOnly}
-                placeholder="Interest"
-              />
-              {!readOnly && (
-                <button
-                  type="button"
-                  onClick={() => deleteEntry(sectionType, entry.id)}
-                  className="no-print hidden opacity-70 hover:text-rose-500 group-hover/item:inline cursor-pointer"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      );
+              <InterestIcon name={entry.icon} className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <EditableField
+            tag="span"
+            value={entry.title}
+            onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
+            richText={false}
+            readOnly={readOnly}
+            placeholder="Interest"
+          />
+        </>
+      ));
     }
 
     // 4. REFERENCES
@@ -1327,7 +910,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
                   richText={false}
                   readOnly={readOnly}
-                  className={`font-semibold ${onDark ? 'text-white' : 'text-slate-900'}`}
+                  className={`font-semibold text-slate-900`}
                   placeholder="Reference Name"
                 />
                 {!readOnly && (
@@ -1346,12 +929,10 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, subtitle: v }))}
                 richText={false}
                 readOnly={readOnly}
-                className={`text-[0.9em] ${onDark ? 'text-white/80' : 'text-slate-600'}`}
+                className={`text-[0.9em] text-slate-600`}
               />
               <div
-                className={`mt-0.5 flex flex-wrap gap-2 text-[0.84em] ${
-                  onDark ? 'text-white/65' : 'text-slate-500'
-                }`}
+                className={`mt-0.5 flex flex-wrap gap-2 text-[0.84em] text-slate-500`}
               >
                 <EditableField
                   tag="span"
@@ -1377,141 +958,20 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       );
     }
 
-    // 5. TIMELINE & SIMPLE ENTRIES (with optional vertical timeline guide rail)
+    // 5. JOBS, EDUCATION, PROJECTS AND OTHER ENTRIES
     const isTimeline = meta?.kind === 'timeline';
-    const ts = template.timelineStyle;
-    const showTimelineMarker = isTimeline && ts !== 'none';
-    const showTimelineRail = isTimeline && (ts === 'hollow-circles' || ts === 'solid-dots');
+    const datesRight = template.entry === 'dates-right';
 
     return (
-      <div
-        className={showTimelineMarker ? 'relative pl-4' : ''}
-        style={{ display: 'flex', flexDirection: 'column', gap: 'var(--d-content-spacing)' }}
-      >
-        {showTimelineRail && (
-          <div
-            className="absolute bottom-2 left-[4px] top-1.5 w-[1.5px]"
-            style={{ backgroundColor: 'var(--d-color-accent)', opacity: 0.4 }}
-          />
-        )}
-
+      <div className="flex flex-col" style={{ gap: 'calc(var(--d-content-spacing) * 0.8)' }}>
         {entries.map((entry, entryIdx) => {
           const dateKey = `${sectionType}-${entry.id}`;
           const formattedDates = formatDateRange(entry.startDate, entry.endDate, doc.preferences);
-
-          return (
-            <div key={entry.id} className="fresumey-entry group/entry relative">
-              {showTimelineMarker && ts === 'accent-tab' && (
-                <span
-                  className="absolute -left-[16px] top-[1px] h-[1.15em] w-[6px] rounded-[1px]"
-                  style={{ backgroundColor: 'var(--d-color-accent)' }}
-                />
-              )}
-              {showTimelineMarker && ts === 'dash-marker' && (
-                <span
-                  className="absolute -left-[16px] top-[0.55em] h-[3px] w-[10px]"
-                  style={{ backgroundColor: onDark ? '#ffffff' : 'var(--d-color-main)' }}
-                />
-              )}
-              {showTimelineRail && (
-                <span
-                  className="absolute -left-[16px] top-[5px] h-[9px] w-[9px] rounded-full"
-                  style={
-                    template.timelineStyle === 'hollow-circles'
-                      ? {
-                          border: '2px solid var(--d-color-accent)',
-                          backgroundColor: '#ffffff',
-                        }
-                      : {
-                          backgroundColor: 'var(--d-color-accent)',
-                        }
-                  }
-                />
-              )}
-
-              {!readOnly && (
-                <div className="no-print absolute -right-1 -top-1 hidden items-center gap-0.5 rounded-md border border-slate-200 bg-white/95 p-0.5 shadow-sm group-hover/entry:flex">
-                  {entries.length > 1 && (
-                    <>
-                      <button
-                        type="button"
-                        title="Move entry up"
-                        disabled={entryIdx === 0}
-                        onClick={() => moveEntry(sectionType, entry.id, -1)}
-                        className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
-                      >
-                        <ArrowUp className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Move entry down"
-                        disabled={entryIdx === entries.length - 1}
-                        onClick={() => moveEntry(sectionType, entry.id, 1)}
-                        className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
-                      >
-                        <ArrowDown className="h-3 w-3" />
-                      </button>
-                    </>
-                  )}
-                  {onSaveSnippet && (
-                    <button
-                      type="button"
-                      title="Save entry to Saved Content"
-                      onClick={() => onSaveSnippet(sectionType, entry)}
-                      className="rounded p-1 text-slate-500 hover:bg-teal-50 hover:text-teal-700 cursor-pointer"
-                    >
-                      <BookmarkPlus className="h-3 w-3" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    title="Delete entry"
-                    onClick={() => deleteEntry(sectionType, entry.id)}
-                    className="rounded p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-              )}
-
-              <EditableField
-                tag="h3"
-                value={entry.title}
-                onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
-                richText={false}
-                readOnly={readOnly}
-                placeholder={isTimeline ? 'Job Title / Degree' : 'Title'}
-                className={`font-bold leading-snug ${onDark ? 'text-white' : 'text-slate-900'}`}
-                style={{ fontSize: '1.01em' }}
-              />
-
-              <div className="mt-0.5 flex flex-col gap-y-0.5">
-                <EditableField
-                  tag="div"
-                  value={entry.subtitle || ''}
-                  onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, subtitle: v }))}
-                  richText={false}
-                  readOnly={readOnly}
-                  placeholder="Company / Organization"
-                  className="font-medium"
-                  style={{
-                    color: onDark ? 'rgba(255,255,255,0.85)' : 'var(--d-color-main)',
-                    fontSize: '0.94em',
-                  }}
-                />
-
-                {/* Meta line (Novoresume style): dates | location | GPA */}
-                <div
-                  className={`flex flex-wrap items-baseline gap-x-1.5 text-[0.83em] ${
-                    onDark ? 'text-white/70' : 'text-slate-600'
-                  } ${!formattedDates && !entry.location && !entry.gpa ? 'print:hidden' : ''} ${
-                    readOnly && !formattedDates && !entry.location && !entry.gpa ? 'hidden' : ''
-                  }`}
-                >
-                {(formattedDates || (isTimeline && !readOnly)) && (
+          const hasBullets = (entry.bullets || []).some((x) => stripHtmlClean(x));
+          const dates = (formattedDates || (isTimeline && !readOnly)) && (
                   // Only positioned while its popup is open: browsers write positioned elements into the
                   // PDF after the text around them, which separated the dates from the job.
-                  <div className={!readOnly && editingDateKey === dateKey ? 'relative' : undefined}>
+                  <div className={`shrink-0 text-[0.94em] text-slate-600 ${!readOnly && editingDateKey === dateKey ? 'relative' : ''}`}>
                     <button
                       type="button"
                       disabled={readOnly}
@@ -1525,7 +985,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                     </button>
 
                     {!readOnly && editingDateKey === dateKey && (
-                      <div className="no-print absolute left-0 top-6 z-40 w-60 rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-xl">
+                      <div className={`no-print absolute ${datesRight ? 'right-0' : 'left-0'} top-6 z-40 w-60 rounded-xl border border-slate-200 bg-white p-3 text-left font-normal text-slate-800 shadow-xl`}>
                         <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-700">
                           <span>Edit Dates</span>
                           <button
@@ -1584,10 +1044,87 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       </div>
                     )}
                   </div>
-                )}
-                {entry.location !== undefined && isTimeline && (
+                );
+
+          return (
+            <div
+              key={entry.id}
+              className={`fresumey-entry group/entry relative ${isBlankEntry(entry) ? 'print:hidden' : ''}`}
+            >
+              {!readOnly && (
+                <div className="no-print absolute -right-1 top-5 hidden items-center gap-0.5 rounded-md border border-slate-200 bg-white/95 p-0.5 shadow-sm group-hover/entry:flex">
+                  {entries.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        title="Move entry up"
+                        disabled={entryIdx === 0}
+                        onClick={() => moveEntry(sectionType, entry.id, -1)}
+                        className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Move entry down"
+                        disabled={entryIdx === entries.length - 1}
+                        onClick={() => moveEntry(sectionType, entry.id, 1)}
+                        className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                    </>
+                  )}
+                  {onSaveSnippet && (
+                    <button
+                      type="button"
+                      title="Save entry to Saved Content"
+                      onClick={() => onSaveSnippet(sectionType, entry)}
+                      className="rounded p-1 text-slate-500 hover:bg-teal-50 hover:text-teal-700 cursor-pointer"
+                    >
+                      <BookmarkPlus className="h-3 w-3" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    title="Delete entry"
+                    onClick={() => deleteEntry(sectionType, entry.id)}
+                    className="rounded p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-baseline justify-between gap-4">
+                <EditableField
+                  tag="h3"
+                  value={entry.title}
+                  onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, title: v }))}
+                  richText={false}
+                  readOnly={readOnly}
+                  placeholder={
+                    sectionType === 'education' ? 'Degree or course' : sectionType === 'experience' ? 'Job title' : 'Title'
+                  }
+                  className="min-w-0 flex-1 font-bold leading-snug text-slate-900"
+                  style={{ fontSize: '1.04em' }}
+                />
+                {datesRight && dates}
+              </div>
+
+              <div className="text-slate-700">
+                <EditableField
+                  tag="span"
+                  value={entry.subtitle || ''}
+                  onChange={(v) => updateEntry(sectionType, entry.id, (e) => ({ ...e, subtitle: v }))}
+                  richText={false}
+                  readOnly={readOnly}
+                  placeholder={sectionType === 'education' ? 'School' : sectionType === 'experience' ? 'Company' : 'Organization'}
+                  className="font-medium"
+                />
+                {isTimeline && entry.location !== undefined && (!readOnly || entry.location) && (
                   <>
-                    {formattedDates && entry.location && <span aria-hidden="true">|</span>}
+                    <span className={entry.subtitle && entry.location ? '' : 'print:hidden'}>, </span>
                     <EditableField
                       tag="span"
                       value={entry.location || ''}
@@ -1600,7 +1137,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 )}
                 {sectionType === 'education' && (entry.gpa || !readOnly) && (
                   <>
-                    {(formattedDates || entry.location) && entry.gpa && <span aria-hidden="true">|</span>}
+                    <span className={entry.gpa ? '' : 'print:hidden'}> | </span>
                     <EditableField
                       tag="span"
                       value={entry.gpa || ''}
@@ -1611,8 +1148,8 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                     />
                   </>
                 )}
-                </div>
               </div>
+              {!datesRight && dates}
 
               {entry.description !== undefined && (!isTimeline || entry.description) && (
                 <EditableField
@@ -1622,17 +1159,13 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   onFocusElement={onFocusRichElement}
                   readOnly={readOnly}
                   placeholder="Add description..."
-                  className={
-                    isTimeline
-                      ? `text-[0.83em] italic ${onDark ? 'text-white/65' : 'text-slate-500'}`
-                      : `mt-1 text-[0.92em] ${onDark ? 'text-white/85' : 'text-slate-700'}`
-                  }
+                  className={stripHtmlClean(entry.description || '') ? 'text-slate-700' : 'print:hidden'}
                 />
               )}
 
               {isTimeline && (
-                <div className="mt-1.5">
-                  {doc.layout.showListLabels && (
+                <div className="mt-0.5">
+                  {doc.layout.showListLabels && hasBullets && (
                     <EditableField
                       tag="div"
                       value={
@@ -1650,43 +1183,18 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       placeholder={
                         sectionType === 'education' ? 'Courses' : 'Accomplishments / Tasks'
                       }
-                      className="mb-0.5 text-[0.76em] font-semibold italic tracking-wide"
-                      style={{
-                        color:
-                          template.headerStyle === 'general-chevron'
-                            ? 'var(--d-color-accent)'
-                            : onDark
-                            ? 'rgba(255,255,255,0.55)'
-                            : '#94a3b8',
-                      }}
+                      className="text-[0.93em] text-slate-600"
                     />
                   )}
-                  <ul
-                    className="space-y-1"
-                    style={
-                      template.bulletStyle === 'dash-bracket' && !onDark && (entry.bullets || []).length > 0
-                        ? {
-                            // light bracket around the bullet list: [ ... ]
-                            borderLeft: '1px solid #cbd5e1',
-                            borderRight: '1px solid #cbd5e1',
-                            backgroundImage:
-                              'linear-gradient(#cbd5e1,#cbd5e1),linear-gradient(#cbd5e1,#cbd5e1),linear-gradient(#cbd5e1,#cbd5e1),linear-gradient(#cbd5e1,#cbd5e1)',
-                            backgroundSize: '5px 1px',
-                            backgroundPosition: 'left top, left bottom, right top, right bottom',
-                            backgroundRepeat: 'no-repeat',
-                            padding: '3px 8px',
-                          }
-                        : undefined
-                    }
-                  >
+                  <ul className="space-y-0.5">
                     {(entry.bullets || []).map((bullet, bIdx) => (
                       <li
                         key={bIdx}
-                        className={`group/bullet relative flex items-start gap-2 text-[0.92em] ${
-                          onDark ? 'text-white/90' : 'text-slate-700'
+                        className={`group/bullet flex items-start gap-2 text-slate-700 ${
+                          stripHtmlClean(bullet) ? '' : readOnly ? 'hidden' : 'print:hidden'
                         }`}
                       >
-                        {renderBulletMarker()}
+                        {bulletMarker}
                         <EditableField
                           tag="div"
                           value={bullet}
@@ -1747,16 +1255,17 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     col: ColumnId,
     sectionType: SectionType,
     idx: number,
-    total: number,
-    onDark = false
+    total: number
   ) => {
+    const isEmpty = (doc.sections[sectionType] || []).every(isBlankEntry);
+    if (readOnly && isEmpty) return null;
     const meta = getSectionMeta(sectionType);
     const isActive = !readOnly && activeSection === sectionType;
     const hasStyleSettings =
       meta?.kind === 'skills' || meta?.kind === 'languages' || meta?.kind === 'tags';
     const settings = doc.sectionSettings[sectionType] || {
       ratingStyle: 'pills' as RatingStyle,
-      showIcons: true,
+      showIcons: false,
     };
 
     const isDragTarget = !readOnly && dragOverSection === sectionType && draggedSection?.sectionType !== sectionType;
@@ -1782,7 +1291,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           if (!readOnly && openSettingsSection !== sectionType) setActiveSection(null);
         }}
         className={`fresumey-section-block group/section relative rounded-lg transition-all ${
-          onDark ? 'dark-surface' : ''
+          isEmpty ? 'print:hidden' : ''
         } ${isDragTarget ? 'ring-2 ring-teal-500 ring-offset-2' : ''}`}
       >
         {!readOnly && (
@@ -1882,21 +1391,21 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             {(meta.kind === 'skills' || meta.kind === 'languages') && (
               <div>
                 <div className="mb-1.5 text-[11px] font-medium text-slate-500">
-                  Creative Rating Style
+                  How to show levels
                 </div>
                 <div className="grid grid-cols-3 gap-1">
-                  {(['pills', 'bars', 'dots', 'stars', 'minimal'] as RatingStyle[]).map((rs) => (
+                  {(['pills', 'bars', 'dots', 'stars'] as RatingStyle[]).map((rs) => (
                     <button
                       key={rs}
                       type="button"
                       onClick={() => updateSectionSetting(sectionType, { ratingStyle: rs })}
                       className={`rounded-md border px-2 py-1 capitalize cursor-pointer ${
-                        settings.ratingStyle === rs
+                        (settings.ratingStyle === 'minimal' ? 'pills' : settings.ratingStyle) === rs
                           ? 'border-teal-600 bg-teal-50 font-semibold text-teal-800'
                           : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                       }`}
                     >
-                      {rs}
+                      {rs === 'pills' ? 'Text' : rs}
                     </button>
                   ))}
                 </div>
@@ -1917,80 +1426,9 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           </div>
         )}
 
-        {renderSectionHeading(sectionType, onDark)}
-        {renderSectionContent(sectionType, onDark)}
+        {renderSectionHeading(sectionType)}
+        {renderSectionContent(sectionType)}
       </section>
-    );
-  };
-
-  // Shared Name / Title / Summary fields
-  const renderNameTitleSummary = (opts: {
-    onDark?: boolean;
-    nameColor?: string;
-    titleColor?: string;
-    centered?: boolean;
-    hideSummary?: boolean;
-    summaryBoxed?: boolean;
-  }) => {
-    const {
-      onDark = false,
-      nameColor,
-      titleColor,
-      centered = false,
-      hideSummary = false,
-      summaryBoxed = false,
-    } = opts;
-    return (
-      <div className={centered ? 'text-center' : ''}>
-        <EditableField
-          tag="h1"
-          value={doc.header.fullName}
-          onChange={(v) => updateHeader('fullName', v)}
-          richText={false}
-          readOnly={readOnly}
-          placeholder="Your Full Name"
-          className="font-bold leading-tight tracking-tight"
-          style={{
-            fontSize: '2.05em',
-            color: nameColor || (onDark ? '#ffffff' : 'var(--d-color-main)'),
-          }}
-        />
-        {doc.layout.showTitle && (
-          <EditableField
-            tag="div"
-            value={doc.header.title}
-            onChange={(v) => updateHeader('title', v)}
-            richText={false}
-            readOnly={readOnly}
-            placeholder="Professional Title"
-            className="mt-0.5 font-medium"
-            style={{
-              fontSize: '1.12em',
-              // Some themes pair a dark accent with a dark header, which hid the job title.
-              color:
-                titleColor ||
-                (onDark && contrastRatio(theme.accent, theme.main) < 4.5 ? 'rgba(255,255,255,0.88)' : 'var(--d-color-accent)'),
-            }}
-          />
-        )}
-        {!hideSummary && doc.layout.showSummary && doc.type === 'resume' && (
-          <EditableField
-            tag="p"
-            value={doc.header.summary}
-            onChange={(v) => updateHeader('summary', v)}
-            onFocusElement={onFocusRichElement}
-            readOnly={readOnly}
-            placeholder="Write a crisp 2–3 sentence professional summary highlighting your impact..."
-            className={`mt-2 leading-relaxed ${
-              summaryBoxed ? 'rounded border-[1.5px] border-slate-800 px-3.5 py-2.5 text-left' : ''
-            }`}
-            style={{
-              fontSize: '0.92em',
-              color: onDark ? 'rgba(255,255,255,0.9)' : '#334155',
-            }}
-          />
-        )}
-      </div>
     );
   };
 
@@ -2147,830 +1585,140 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   };
 
   // =========================================================================
-  // ALL 16 TEMPLATE HEADERS + BODY ARCHITECTURES
+  // BODY AND HEADER
   // =========================================================================
-  const renderStandardBody = () => {
+  const sectionGap = 'var(--d-content-spacing)';
+
+  const renderBody = () => {
     if (doc.type === 'cover-letter') {
       return <div className="flex-1">{renderCoverLetterBody()}</div>;
     }
+    const { leftSections: left, rightSections: right, singleColumn } = doc.layout;
+    const block = (col: ColumnId, list: SectionType[], i: number) =>
+      i < list.length ? renderSectionBlock(col, list[i], i, list.length) : null;
 
-    const isRightTinted = template.columnMode === 'right-sidebar-tinted';
-    const isRightShaded =
-      template.columnMode === 'right-sidebar-shaded' ||
-      template.columnMode === 'two-50-50-right-shaded';
-
-    if (doc.layout.singleColumn) {
+    if (singleColumn) {
       return (
-        <div
-          className="flex-1"
-          style={{
-            padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) var(--d-page-margin)',
-          }}
-        >
-          <div className="flex flex-col" style={{ gap: 'calc(var(--d-content-spacing) * 1.35)' }}>
-            {/* Novoresume order: alternate left/right column sections */}
-            {Array.from(
-              { length: Math.max(doc.layout.leftSections.length, doc.layout.rightSections.length) },
-              (_, i) => [
-                i < doc.layout.leftSections.length
-                  ? renderSectionBlock('left', doc.layout.leftSections[i], i, doc.layout.leftSections.length)
-                  : null,
-                i < doc.layout.rightSections.length
-                  ? renderSectionBlock('right', doc.layout.rightSections[i], i, doc.layout.rightSections.length)
-                  : null,
-              ]
-            )}
-          </div>
+        <div className="fresumey-body flex flex-1 flex-col" style={{ gap: sectionGap }}>
+          {/* Alternates between the two lists; `visibleSections` follows the same order. */}
+          {Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [
+            block('left', left, i),
+            block('right', right, i),
+          ])}
         </div>
       );
     }
 
     return (
       <div
-        className="grid flex-1 items-stretch"
-        style={{
-          gridTemplateColumns: `minmax(0, var(--d-left-width)) minmax(0, 1fr)`,
-        }}
+        className="fresumey-body grid flex-1 items-start gap-x-8"
+        style={{ gridTemplateColumns: 'minmax(0, var(--d-left-width)) minmax(0, 1fr)' }}
       >
-        <div
-          className="flex flex-col"
-          style={{
-            padding:
-              'calc(var(--d-page-margin) * 0.65) calc(var(--d-page-margin) * 0.65) var(--d-page-margin) var(--d-page-margin)',
-            gap: 'calc(var(--d-content-spacing) * 1.35)',
-          }}
-        >
-          {doc.layout.leftSections.map((sec, i) =>
-            renderSectionBlock('left', sec, i, doc.layout.leftSections.length)
-          )}
+        <div className="flex flex-col" style={{ gap: sectionGap }}>
+          {left.map((_, i) => block('left', left, i))}
           {renderColumnDropZone('left')}
         </div>
-
-        <div
-          className="flex flex-col"
-          style={{
-            padding:
-              'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) var(--d-page-margin) calc(var(--d-page-margin) * 0.65)',
-            gap: 'calc(var(--d-content-spacing) * 1.35)',
-            backgroundColor: isRightTinted
-              ? 'var(--d-color-main-faint)'
-              : isRightShaded
-              ? '#f1f5f9'
-              : 'transparent',
-          }}
-        >
-          {doc.layout.rightSections.map((sec, i) =>
-            renderSectionBlock('right', sec, i, doc.layout.rightSections.length)
-          )}
+        <div className="flex flex-col" style={{ gap: sectionGap }}>
+          {right.map((_, i) => block('right', right, i))}
           {renderColumnDropZone('right')}
         </div>
       </div>
     );
   };
 
-  // Special full-page integrated templates: Skill-Based (dark left sidebar) & Functional (asymmetric 33/67)
-  const renderIntegratedTemplate = () => {
-    if (template.headerStyle === 'skillbased-sidebar' && doc.type === 'resume' && !doc.layout.singleColumn) {
-      return (
-        <div
-          className="grid flex-1 items-stretch"
-          style={{ gridTemplateColumns: `minmax(0, var(--d-left-width)) minmax(0, 1fr)` }}
-        >
-          {/* Full-height Dark Navy Left Sidebar */}
-          <aside
-            className="dark-surface flex flex-col text-white"
-            style={{
-              backgroundColor: 'var(--d-color-main)',
-              padding: 'calc(var(--d-page-margin) * 0.8) calc(var(--d-page-margin) * 0.65)',
-              gap: 'calc(var(--d-content-spacing) * 1.4)',
-            }}
-          >
-            {doc.layout.showPhoto && (
-              <div className="flex justify-center">
-                {renderPhoto({ borderColor: '#ffffff', sizePx: Math.max(88, doc.layout.photoSize) })}
-              </div>
-            )}
-            {doc.layout.leftSections.map((sec, i) =>
-              renderSectionBlock('left', sec, i, doc.layout.leftSections.length, true)
-            )}
-            {renderColumnDropZone('left', true)}
-          </aside>
-
-          {/* White Main Column with Header + 2x2 Contact Grid */}
-          <div
-            className="flex flex-col"
-            style={{
-              padding: 'calc(var(--d-page-margin) * 0.8) var(--d-page-margin)',
-              gap: 'calc(var(--d-content-spacing) * 1.35)',
-            }}
-          >
-            <div>
-              {renderNameTitleSummary({})}
-              <div className="mt-3.5 border-y border-slate-200 py-2.5">
-                {renderContactList({ layout: 'grid-2', iconBox: 'outline-square' })}
-              </div>
-            </div>
-            {doc.layout.rightSections.map((sec, i) =>
-              renderSectionBlock('right', sec, i, doc.layout.rightSections.length, false)
-            )}
-            {renderColumnDropZone('right')}
-          </div>
-        </div>
-      );
-    }
-
-    if (template.headerStyle === 'functional-asymmetric' && doc.type === 'resume' && !doc.layout.singleColumn) {
-      return (
-        <div
-          className="grid flex-1 items-stretch"
-          style={{ gridTemplateColumns: `minmax(0, var(--d-left-width)) minmax(0, 1fr)` }}
-        >
-          {/* Left 33% White Sidebar: Photo -> Vertical Contacts -> Skills/Languages */}
-          <aside
-            className="flex flex-col border-r border-slate-100"
-            style={{
-              padding: 'calc(var(--d-page-margin) * 0.75) calc(var(--d-page-margin) * 0.65)',
-              gap: 'calc(var(--d-content-spacing) * 1.3)',
-            }}
-          >
-            {doc.layout.showPhoto && (
-              <div className="flex justify-center">
-                {renderPhoto({ borderColor: 'var(--d-color-main)', sizePx: Math.max(88, doc.layout.photoSize) })}
-              </div>
-            )}
-            {renderContactList({ layout: 'column', iconBox: 'none' })}
-            {doc.layout.leftSections.map((sec, i) =>
-              renderSectionBlock('left', sec, i, doc.layout.leftSections.length, false)
-            )}
-            {renderColumnDropZone('left')}
-          </aside>
-
-          {/* Right 67% Main Column: Deep-Colored Banner Box at Top -> Sections */}
-          <div className="flex flex-col">
-            <div
-              className="dark-surface"
-              style={{
-                backgroundColor: 'var(--d-color-main)',
-                padding: 'calc(var(--d-page-margin) * 0.75) var(--d-page-margin)',
-              }}
-            >
-              {renderNameTitleSummary({ onDark: true })}
-            </div>
-            <div
-              className="flex flex-1 flex-col"
-              style={{
-                padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) var(--d-page-margin)',
-                gap: 'calc(var(--d-content-spacing) * 1.35)',
-              }}
-            >
-              {doc.layout.rightSections.map((sec, i) =>
-                renderSectionBlock('right', sec, i, doc.layout.rightSections.length, false)
-              )}
-              {renderColumnDropZone('right')}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    return null;
-  };
-
-  // Standard Header Variants for the other 14 templates (and Cover Letter fallback)
   const renderHeader = () => {
-    const hs = template.headerStyle;
+    const { header, align, nameColor, nameCaps } = template;
+    const centered = align === 'center';
+    const onDark = header === 'dark';
+    const darkInk = contrastRatio('#ffffff', theme.main) >= 4.5 ? '#ffffff' : '#0f172a';
+    const ink = onDark ? darkInk : '#334155';
+    const name = onDark ? darkInk : { main: mainText, accent: accentText, ink: '#0f172a' }[nameColor];
+    const contacts = renderContactList(centered, ink);
 
-    // 1. CREATIVE: Full-width dark banner + rounded-square photo left + pale tinted contact strip below
-    if (hs === 'creative-banner') {
-      return (
-        <header>
-          <div
-            className="dark-surface flex items-center gap-5"
-            style={{
-              backgroundColor: 'var(--d-color-main)',
-              padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin)',
-            }}
-          >
-            {renderPhoto({ borderColor: 'rgba(255,255,255,0.35)' })}
-            <div className="min-w-0 flex-1">{renderNameTitleSummary({ onDark: true })}</div>
-          </div>
-          <div
-            style={{
-              backgroundColor: 'var(--d-color-main-muted)',
-              padding: '10px var(--d-page-margin)',
-            }}
-          >
-            {renderContactList({ layout: 'row', align: 'center' })}
-          </div>
-        </header>
-      );
-    }
-
-    // 2. SIMPLE: White top block + solid jet-black full-width contact bar
-    if (hs === 'simple-blackbar') {
-      return (
-        <header>
-          <div
-            style={{
-              padding: 'calc(var(--d-page-margin) * 0.75) var(--d-page-margin) 16px',
-            }}
-          >
-            <div className="flex items-start gap-4">
-              {renderPhoto()}
-              <div className="min-w-0 flex-1">
-                {renderNameTitleSummary({ nameColor: '#0f172a', titleColor: '#475569' })}
-              </div>
-            </div>
-          </div>
-          <div
-            className="dark-surface"
-            style={{
-              backgroundColor: '#111827',
-              padding: '10px var(--d-page-margin)',
-            }}
-          >
-            {renderContactList({ layout: 'row', onDark: true })}
-          </div>
-        </header>
-      );
-    }
-
-    // 3. BASIC & EXECUTIVE: Clean white header + thin top & bottom bordered contact strip
-    if (hs === 'basic-clean' || hs === 'executive-classic') {
-      const isBasic = hs === 'basic-clean';
-      return (
-        <header style={{ padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin) 0' }}>
-          <div className="flex items-start gap-4 pb-3.5">
-            {renderPhoto()}
-            <div className="min-w-0 flex-1">
-              {renderNameTitleSummary({
-                nameColor: isBasic ? 'var(--d-color-accent)' : 'var(--d-color-main)',
-                titleColor: isBasic ? '#64748b' : 'var(--d-color-accent)',
-              })}
-            </div>
-          </div>
-          <div className="border-y border-slate-300 py-2.5">
-            {renderContactList({ layout: 'row', align: 'left' })}
-          </div>
-        </header>
-      );
-    }
-
-    // 4. MODERN: Circular photo top-left + Name/Title center + vertical contact stack right + full-width Summary below
-    if (hs === 'modern-split') {
-      return (
-        <header style={{ padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin) 12px' }}>
-          <div className="flex items-start justify-between gap-5">
-            <div className="flex items-center gap-4">
-              {renderPhoto({ borderColor: 'var(--d-color-main)' })}
-              {renderNameTitleSummary({
-                nameColor: 'var(--d-color-main)',
-                titleColor: 'var(--d-color-accent)',
-                hideSummary: true,
-              })}
-            </div>
-            <div className="w-[34%] shrink-0 border-l border-slate-300 pl-4">
-              {renderContactList({ layout: 'column', align: 'left', iconBox: 'none' })}
-            </div>
-          </div>
-          {doc.layout.showSummary && doc.type === 'resume' && (
-            <EditableField
-              tag="p"
-              value={doc.header.summary}
-              onChange={(v) => updateHeader('summary', v)}
-              onFocusElement={onFocusRichElement}
-              readOnly={readOnly}
-              className="mt-3.5 text-[0.92em] leading-relaxed text-slate-700"
-            />
-          )}
-        </header>
-      );
-    }
-
-    // 5. PROFESSIONAL: 3-zone white header (Left Name/Title/Summary, Center-Right Photo, Far-Right Contact Stack)
-    if (hs === 'professional-3zone') {
-      return (
-        <header
-          className="border-b-2"
-          style={{
-            borderColor: 'var(--d-color-main)',
-            padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin) 16px',
-          }}
-        >
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0 flex-1">{renderNameTitleSummary({})}</div>
-            <div className="shrink-0 pt-1">{renderPhoto({ borderColor: 'var(--d-color-main)' })}</div>
-            <div className="w-[30%] shrink-0">
-              {renderContactList({ layout: 'column', align: 'right', iconBox: 'solid-dark' })}
-            </div>
-          </div>
-        </header>
-      );
-    }
-
-    // 6. COLLEGE: White split header (67% Left Name/Title/Summary, 33% Right Contact Stack) + divider
-    if (hs === 'college-split') {
-      return (
-        <header
-          className="border-b border-slate-300"
-          style={{ padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin) 16px' }}
-        >
-          <div className="flex items-start justify-between gap-6">
-            <div className="flex min-w-0 flex-1 items-start gap-4">
-              {renderPhoto()}
-              <div className="min-w-0 flex-1">{renderNameTitleSummary({})}</div>
-            </div>
-            <div className="w-[33%] shrink-0 border-l border-slate-200 pl-4">
-              {renderContactList({ layout: 'column', align: 'left' })}
-            </div>
-          </div>
-        </header>
-      );
-    }
-
-    // 7. MINIMALIST: White header with accent Name + centered single-line contact strip
-    if (hs === 'minimalist-centered') {
-      return (
-        <header style={{ padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin) 8px' }}>
-          <div className="flex items-start gap-4">
-            {renderPhoto()}
-            <div className="min-w-0 flex-1">
-              {renderNameTitleSummary({
-                nameColor: 'var(--d-color-accent)',
-                titleColor: '#64748b',
-              })}
-            </div>
-          </div>
-          <div className="mt-3.5 border-y border-slate-200 py-2">
-            {renderContactList({ layout: 'row', align: 'center' })}
-          </div>
-        </header>
-      );
-    }
-
-    // 8. HYBRID: Large dark Name + accent Title on white -> Two-tone stacked card (Dark Summary + Accent Contact Bar)
-    if (hs === 'hybrid-stacked') {
-      return (
-        <header style={{ padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) 8px' }}>
-          <div className="mb-3 flex items-center gap-4">
-            {renderPhoto()}
-            <div className="min-w-0 flex-1">
-              {renderNameTitleSummary({
-                nameColor: '#0f172a',
-                titleColor: 'var(--d-color-accent)',
-                hideSummary: true,
-              })}
-            </div>
-          </div>
-          <div className="overflow-hidden rounded-lg shadow-xs">
-            {doc.layout.showSummary && doc.type === 'resume' && (
-              <div
-                className="dark-surface px-4 py-3"
-                style={{ backgroundColor: 'var(--d-color-main)' }}
-              >
-                <EditableField
-                  tag="p"
-                  value={doc.header.summary}
-                  onChange={(v) => updateHeader('summary', v)}
-                  onFocusElement={onFocusRichElement}
-                  readOnly={readOnly}
-                  className="text-[0.91em] leading-relaxed text-white/92"
-                />
-              </div>
-            )}
-            <div
-              className="dark-surface px-4 py-2"
-              style={{ backgroundColor: 'var(--d-color-accent)' }}
-            >
-              {renderContactList({ layout: 'row', align: 'center', onDark: true })}
-            </div>
-          </div>
-        </header>
-      );
-    }
-
-    // 9. TRADITIONAL: Centered Name flanked by horizontal rules + bordered Summary box + V-notched black contact banner
-    if (hs === 'traditional-notched') {
-      return (
-        <header style={{ padding: 'calc(var(--d-page-margin) * 0.68) var(--d-page-margin) 6px' }}>
-          <div className="flex items-center gap-4">
-            <div className="h-[1.5px] flex-1 bg-slate-800" />
-            <EditableField
-              tag="h1"
-              value={doc.header.fullName}
-              onChange={(v) => updateHeader('fullName', v)}
-              richText={false}
-              readOnly={readOnly}
-              className="shrink-0 text-center font-bold tracking-tight text-slate-900"
-              style={{ fontSize: '2.05em' }}
-            />
-            <div className="h-[1.5px] flex-1 bg-slate-800" />
-          </div>
-          {doc.layout.showTitle && (
-            <EditableField
-              tag="div"
-              value={doc.header.title}
-              onChange={(v) => updateHeader('title', v)}
-              richText={false}
-              readOnly={readOnly}
-              className="mt-0.5 text-center font-medium"
-              style={{ fontSize: '1.1em', color: 'var(--d-color-accent)' }}
-            />
-          )}
-          {doc.layout.showSummary && doc.type === 'resume' && (
-            <div className="mt-3 rounded border-[1.5px] border-slate-800 px-4 py-2.5">
-              <EditableField
-                tag="p"
-                value={doc.header.summary}
-                onChange={(v) => updateHeader('summary', v)}
-                onFocusElement={onFocusRichElement}
-                readOnly={readOnly}
-                className="text-center text-[0.91em] leading-relaxed text-slate-700"
-              />
-            </div>
-          )}
-          <div
-            className="dark-surface v-notch-banner-clip mt-3 px-4 pb-4 pt-2.5"
-            style={{ backgroundColor: 'var(--d-color-main)' }}
-          >
-            {renderContactList({ layout: 'row', align: 'center', onDark: true })}
-          </div>
-        </header>
-      );
-    }
-
-    // 10. GENERAL: Full-width V-chevron colored banner with circular photo overlapping bottom center vertex
-    if (hs === 'general-chevron') {
-      return (
-        <header className="relative mb-6">
-          <div
-            className="dark-surface chevron-banner-clip"
-            style={{
-              backgroundColor: 'var(--d-color-main)',
-              padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin) 48px',
-            }}
-          >
-            <div className="flex items-start justify-between gap-6">
-              <div className="min-w-0 flex-1">{renderNameTitleSummary({ onDark: true })}</div>
-              <div className="w-[34%] shrink-0">
-                {renderContactList({ layout: 'column', align: 'right', onDark: true })}
-              </div>
-            </div>
-          </div>
-          {doc.layout.showPhoto && (
-            <div className="absolute -bottom-6 left-1/2 z-10 -translate-x-1/2">
-              {renderPhoto({
-                borderColor: '#ffffff',
-                sizePx: Math.min(92, doc.layout.photoSize),
-                extraClass: 'shadow-md',
-              })}
-            </div>
-          )}
-        </header>
-      );
-    }
-
-    // 11. IT: 3-zone header — Accent-framed photo left + Name/Title/Summary center + Dark rounded contact card top-right
-    if (hs === 'it-3zone-card') {
-      return (
-        <header style={{ padding: 'calc(var(--d-page-margin) * 0.7) var(--d-page-margin) 8px' }}>
-          <div className="flex items-stretch justify-between gap-4">
-            {doc.layout.showPhoto && (
-              <div className="flex items-center">
-                {renderPhoto({ borderColor: 'var(--d-color-accent)' })}
-              </div>
-            )}
-            <div className="min-w-0 flex-1">{renderNameTitleSummary({})}</div>
-            <div
-              className="dark-surface w-[33%] shrink-0 rounded-xl p-3.5 shadow-xs"
-              style={{ backgroundColor: 'var(--d-color-main)' }}
-            >
-              {renderContactList({ layout: 'column', align: 'left', onDark: true })}
-            </div>
-          </div>
-        </header>
-      );
-    }
-
-    // 12. TECH: Split dual-card header — Left light-gray card with thick vertical accent bar; Right dark rounded contact card with corner junction dot
-    if (hs === 'tech-dual-card') {
-      return (
-        <header style={{ padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) 6px' }}>
-          <div className="grid items-stretch gap-3" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' }}>
-            <div
-              className="flex items-start gap-3.5 rounded-r-xl border-l-[6px] bg-slate-100/90 p-4"
-              style={{ borderColor: 'var(--d-color-main)' }}
-            >
-              {renderPhoto()}
-              <div className="min-w-0 flex-1">{renderNameTitleSummary({})}</div>
-            </div>
-
-            <div
-              className="dark-surface relative rounded-xl p-4"
-              style={{ backgroundColor: 'var(--d-color-main)' }}
-            >
-              {renderContactList({
-                layout: 'column',
-                align: 'left',
-                onDark: true,
-                iconBox: 'outline-circle',
-              })}
-              {/* Signature Tech accent junction dot */}
-              <span
-                className="absolute -bottom-1.5 -left-1.5 h-3.5 w-3.5 rounded-full border-2 border-white shadow-xs"
-                style={{ backgroundColor: 'var(--d-color-accent)' }}
-              />
-            </div>
-          </div>
-        </header>
-      );
-    }
-
-    // 13. COMBINED: Asymmetric dark-left 50% block + photo straddling center seam + white right contact stack + center diamond
-    if (hs === 'combined-asymmetric') {
-      return (
-        <header className="relative border-b border-slate-200">
-          <div className="grid grid-cols-2 items-stretch">
-            <div
-              className="dark-surface combined-left-clip"
-              style={{
-                backgroundColor: 'var(--d-color-main)',
-                padding: 'calc(var(--d-page-margin) * 0.72) 52px 24px var(--d-page-margin)',
-              }}
-            >
-              {renderNameTitleSummary({ onDark: true })}
-            </div>
-            <div
-              className="flex items-center"
-              style={{
-                padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin) 24px 56px',
-                backgroundColor: '#f8fafc',
-              }}
-            >
-              {renderContactList({ layout: 'column', align: 'left', iconBox: 'outline-square' })}
-            </div>
-          </div>
-          {doc.layout.showPhoto && (
-            <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
-              {renderPhoto({
-                borderColor: '#ffffff',
-                sizePx: Math.min(86, doc.layout.photoSize),
-                extraClass: 'shadow-md',
-              })}
-            </div>
-          )}
-          {/* Center seam diamond ornament */}
-          <span
-            className="absolute -bottom-[6px] left-1/2 z-20 h-3 w-3 -translate-x-1/2 rotate-45"
-            style={{ backgroundColor: 'var(--d-color-accent)' }}
+    const text = (
+      <div className={`min-w-0 flex-1 ${centered ? 'text-center' : ''}`}>
+        <EditableField
+          tag="h1"
+          value={doc.header.fullName}
+          onChange={(v) => updateHeader('fullName', v)}
+          richText={false}
+          readOnly={readOnly}
+          placeholder="Your Full Name"
+          className={`font-bold leading-tight ${nameCaps ? 'uppercase' : ''}`}
+          style={{ fontSize: nameCaps ? '1.9em' : '2.1em', color: name }}
+        />
+        {doc.layout.showTitle && (
+          <EditableField
+            tag="div"
+            value={doc.header.title}
+            onChange={(v) => updateHeader('title', v)}
+            richText={false}
+            readOnly={readOnly}
+            placeholder="Professional Title"
+            className="font-medium"
+            style={{ fontSize: '1.15em', color: ink }}
           />
-        </header>
-      );
-    }
-
-    // 17. FOUNDATION (2026 Pro): Architectural top accent bar + left editorial title + vertical contact rail
-    if (hs === 'foundation-editorial') {
-      return (
-        <header className="border-b border-slate-200">
-          <div className="h-2 w-full" style={{ backgroundColor: 'var(--d-color-main)' }} />
-          <div
-            className="grid grid-cols-12 items-start gap-5"
-            style={{
-              padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) 20px',
-            }}
-          >
-            <div className="col-span-8 flex items-start gap-4">
-              {renderPhoto({ borderColor: 'var(--d-color-main)' })}
-              <div className="min-w-0 flex-1">{renderNameTitleSummary({})}</div>
-            </div>
-            <div
-              className="col-span-4 border-l-2 pl-4"
-              style={{ borderColor: 'var(--d-color-accent)' }}
-            >
-              {renderContactList({ layout: 'column', align: 'left' })}
-            </div>
-          </div>
-        </header>
-      );
-    }
-
-    // 18. HERITAGE (2026 Pro): Double-bordered editorial crest frame with centered serif authority
-    if (hs === 'heritage-framed') {
-      return (
-        <header
-          style={{
-            padding: 'calc(var(--d-page-margin) * 0.7) var(--d-page-margin) 18px',
-          }}
-        >
-          <div
-            className="border-y-2 py-4"
-            style={{ borderColor: 'var(--d-color-main)' }}
-          >
-            <div className="border-y border-slate-300/80 py-3.5 text-center">
-              {renderNameTitleSummary({ centered: true, hideSummary: true })}
-              <div className="mt-3 flex justify-center">
-                {renderContactList({ layout: 'row', align: 'center' })}
-              </div>
-            </div>
-          </div>
-          {doc.layout.showSummary && doc.type === 'resume' && (
-            <div className="mt-3.5 text-center">
-              <EditableField
-                tag="p"
-                value={doc.header.summary}
-                onChange={(v) => updateHeader('summary', v)}
-                onFocusElement={onFocusRichElement}
-                readOnly={readOnly}
-                placeholder="Write a crisp professional summary..."
-                className="mx-auto max-w-[92%] text-[0.92em] leading-relaxed text-slate-700"
-              />
-            </div>
-          )}
-        </header>
-      );
-    }
-
-    // 19. EXPANSE (2026 Pro): Wide panoramic tinted header canvas with sleek contact ribbon
-    if (hs === 'expanse-panoramic') {
-      return (
-        <header
-          className="border-b border-slate-200"
-          style={{ backgroundColor: 'var(--d-color-main-faint)' }}
-        >
-          <div
-            className="flex items-center gap-5"
-            style={{
-              padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin) 16px',
-            }}
-          >
-            <div className="min-w-0 flex-1">{renderNameTitleSummary({})}</div>
-            {renderPhoto({ borderColor: 'var(--d-color-accent)' })}
-          </div>
-          <div
-            className="border-t border-slate-200/80 bg-white/75 py-2"
-            style={{ paddingLeft: 'var(--d-page-margin)', paddingRight: 'var(--d-page-margin)' }}
-          >
-            {renderContactList({ layout: 'row', iconBox: 'outline-circle' })}
-          </div>
-        </header>
-      );
-    }
-
-    // 20. IMPACT (2026 Pro): High-contrast vertical accent stripe + bold dark contact bar
-    if (hs === 'impact-stripe') {
-      return (
-        <header>
-          <div
-            className="flex items-center gap-5 border-l-[10px]"
-            style={{
-              borderColor: 'var(--d-color-accent)',
-              padding: 'calc(var(--d-page-margin) * 0.68) var(--d-page-margin) 18px calc(var(--d-page-margin) - 10px)',
-            }}
-          >
-            {renderPhoto({ borderColor: 'var(--d-color-accent)' })}
-            <div className="min-w-0 flex-1">{renderNameTitleSummary({})}</div>
-          </div>
-          <div
-            className="dark-surface py-2.5"
-            style={{
-              backgroundColor: 'var(--d-color-main)',
-              paddingLeft: 'var(--d-page-margin)',
-              paddingRight: 'var(--d-page-margin)',
-            }}
-          >
-            {renderContactList({ layout: 'row', onDark: true })}
-          </div>
-        </header>
-      );
-    }
-
-    // 21. PRECISION (2026 Pro): Swiss technical grid with fine 1px structural dividers
-    if (hs === 'precision-swiss') {
-      return (
-        <header
-          style={{
-            padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) 16px',
-          }}
-        >
-          <div className="border border-slate-300">
-            <div className="grid grid-cols-12 border-b border-slate-300">
-              <div className="col-span-8 border-r border-slate-300 p-4">
-                {renderNameTitleSummary({ hideSummary: true })}
-              </div>
-              <div
-                className="col-span-4 flex items-center p-3.5"
-                style={{ backgroundColor: 'var(--d-color-main-faint)' }}
-              >
-                {renderContactList({ layout: 'column', iconBox: 'outline-square' })}
-              </div>
-            </div>
-            {doc.layout.showSummary && doc.type === 'resume' && (
-              <div className="px-4 py-2.5">
-                <EditableField
-                  tag="p"
-                  value={doc.header.summary}
-                  onChange={(v) => updateHeader('summary', v)}
-                  onFocusElement={onFocusRichElement}
-                  readOnly={readOnly}
-                  placeholder="Write a crisp technical summary..."
-                  className="text-[0.91em] leading-relaxed text-slate-700"
-                />
-              </div>
-            )}
-          </div>
-        </header>
-      );
-    }
-
-    // 22. ENDURANCE (2026): Sturdy dark top header bar + clean white contact band
-    if (hs === 'endurance-topbar') {
-      return (
-        <header className="border-b-2" style={{ borderColor: 'var(--d-color-main)' }}>
-          <div
-            className="dark-surface flex items-center gap-5"
-            style={{
-              backgroundColor: 'var(--d-color-main)',
-              padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) 18px',
-            }}
-          >
-            {renderPhoto({ borderColor: '#ffffff' })}
-            <div className="min-w-0 flex-1">{renderNameTitleSummary({ onDark: true })}</div>
-          </div>
-          <div
-            className="bg-slate-50 py-2.5"
-            style={{ paddingLeft: 'var(--d-page-margin)', paddingRight: 'var(--d-page-margin)' }}
-          >
-            {renderContactList({ layout: 'row', iconBox: 'solid-dark' })}
-          </div>
-        </header>
-      );
-    }
-
-    // 23. PULSE (2026): Vibrant dual-accent ribbon header with rounded photo badge
-    if (hs === 'pulse-ribbon') {
-      return (
-        <header className="border-b border-slate-200">
-          <div
-            className="h-2.5 w-full"
-            style={{
-              background: 'linear-gradient(90deg, var(--d-color-main) 0%, var(--d-color-accent) 100%)',
-            }}
+        )}
+        {header === 'contact-lines' ? (
+          <div className="mt-2 border-y border-slate-300 py-1">{contacts}</div>
+        ) : (
+          <div className="mt-1">{contacts}</div>
+        )}
+        {doc.layout.showSummary && doc.type === 'resume' && (
+          <EditableField
+            tag="p"
+            value={doc.header.summary}
+            onChange={(v) => updateHeader('summary', v)}
+            onFocusElement={onFocusRichElement}
+            readOnly={readOnly}
+            placeholder="Two or three sentences about what you do and what you are good at."
+            className={`mt-2.5 ${centered ? 'text-pretty' : ''}`}
+            style={{ color: ink }}
           />
-          <div
-            className="flex items-start gap-5"
-            style={{
-              padding: 'calc(var(--d-page-margin) * 0.65) var(--d-page-margin) 18px',
-            }}
-          >
-            {renderPhoto({ borderColor: 'var(--d-color-accent)' })}
-            <div className="min-w-0 flex-1">
-              {renderNameTitleSummary({})}
-              <div className="mt-3 pt-2.5 border-t border-slate-200">
-                {renderContactList({ layout: 'row', iconBox: 'outline-circle' })}
-              </div>
-            </div>
-          </div>
-        </header>
-      );
-    }
+        )}
+      </div>
+    );
 
-    // Fallback banner for Cover Letter when an integrated template is selected
+    const boxed = header === 'dark' || header === 'tint';
     return (
       <header
-        className="dark-surface flex items-center gap-5"
+        className={onDark ? 'dark-surface' : ''}
         style={{
-          backgroundColor: 'var(--d-color-main)',
-          padding: 'calc(var(--d-page-margin) * 0.72) var(--d-page-margin)',
+          padding: `calc(var(--d-page-margin) * ${header === 'top-bar' ? 0.7 : 0.9}) var(--d-page-margin) ${boxed ? 'calc(var(--d-page-margin) * 0.5)' : '0'}`,
+          borderTop: header === 'top-bar' ? `8px solid ${theme.main}` : undefined,
+          backgroundColor: onDark ? 'var(--d-color-main)' : header === 'tint' ? 'var(--d-color-main-muted)' : undefined,
         }}
       >
-        {renderPhoto({ borderColor: 'rgba(255,255,255,0.45)' })}
-        <div className="min-w-0 flex-1">
-          {renderNameTitleSummary({ onDark: true })}
-          <div className="mt-3">{renderContactList({ layout: 'row', onDark: true })}</div>
+        <div
+          className={`flex gap-5 ${centered ? 'flex-col-reverse items-stretch' : 'items-start'} ${header === 'rule' ? 'border-b-2 pb-3' : ''}`}
+          style={header === 'rule' ? { borderColor: mainText } : undefined}
+        >
+          {text}
+          {/* The placeholder silhouette is only a hint while editing; it never prints. */}
+          {doc.layout.showPhoto && (
+            <div className={`${centered ? 'flex justify-center' : ''} ${doc.header.photoDataUrl ? '' : 'print:hidden'}`}>
+              {renderPhoto(onDark ? darkInk : theme.main)}
+            </div>
+          )}
         </div>
       </header>
     );
   };
 
-  const integratedContent = renderIntegratedTemplate();
-
   return (
     <article
       ref={articleRef}
       className={`fresumey-doc paper-${doc.layout.paperSize} ${
+        hasPageBackground ? 'has-page-background' : ''
+      } ${
         readOnly ? 'is-preview' : 'mx-auto rounded-sm shadow-2xl ring-1 ring-slate-900/5'
       } flex flex-col`}
       style={canvasStyle}
       onClick={readOnly ? noop : undefined}
     >
-      {integratedContent ? (
-        integratedContent
-      ) : (
-        <>
-          {renderHeader()}
-          {renderStandardBody()}
-        </>
-      )}
+      {!readOnly && !hasPageBackground && <style>{pageCss}</style>}
+      {renderHeader()}
+      {renderBody()}
 
       {/* Multi-Page Visual Break Guides (for unlimited pages; hidden in PDF print) */}
       {!readOnly &&
@@ -2979,7 +1727,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           <div
             key={i}
             className="no-print pointer-events-none absolute left-0 right-0 z-20 flex items-center"
-            style={{ top: `${(i + 1) * pageHeightPx}px` }}
+            style={{ top: `${firstPagePx + i * nextPagePx}px` }}
           >
             <div className="h-px flex-1 border-t-2 border-dashed border-teal-500/55" />
             <span className="rounded-full bg-teal-600 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
@@ -2989,28 +1737,9 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           </div>
         ))}
 
-      {/* Optional Footer (Zero Watermark — 100% Free!) */}
-      {(doc.layout.showCreationDate || doc.layout.showPageNumber) && (
-        <footer
-          className="mt-auto flex items-center justify-between border-t border-slate-100 text-[0.76em] text-slate-400"
-          style={{ padding: '10px var(--d-page-margin) 14px' }}
-        >
-          <div>
-            {doc.layout.showCreationDate
-              ? new Date(doc.updatedAt).toLocaleDateString(undefined, {
-                  year: 'numeric',
-                  month: 'short',
-                  day: 'numeric',
-                })
-              : ''}
-          </div>
-          <div>
-            {doc.layout.showPageNumber
-              ? doc.layout.pageNumberFormat === 'slash'
-                ? `1/${pageCount}`
-                : `Page 1 of ${pageCount}`
-              : ''}
-          </div>
+      {doc.layout.showCreationDate && (
+        <footer className="text-[0.85em] text-slate-500" style={{ padding: '0 var(--d-page-margin) 14px' }}>
+          {new Date(doc.updatedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
         </footer>
       )}
     </article>

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
+import { applyTemplate } from '../utils/applyTemplate';
 import { ResumeDocument, TemplateDefinition } from '../types/resume';
 import { ResumeCanvas } from './ResumeCanvas';
 
@@ -35,28 +36,12 @@ export const TemplatePreviewCard: React.FC<TemplatePreviewCardProps> = React.mem
     }, []);
 
     const previewDoc = useMemo<ResumeDocument>(() => {
-      const leftSections = template.defaultLeftSections ?? baseDoc.layout.leftSections;
-      const rightSections = template.defaultRightSections ?? baseDoc.layout.rightSections;
-
+      const doc = applyTemplate(baseDoc, template, keepCurrentStyle);
       return {
-        ...baseDoc,
+        ...doc,
         type: 'resume',
-        templateId: template.id,
-        themeId: keepCurrentStyle ? baseDoc.themeId : template.defaultThemeId,
-        fontId: keepCurrentStyle ? baseDoc.fontId : template.defaultFontId,
         backgroundId: keepCurrentStyle ? baseDoc.backgroundId : 'none',
-        layout: {
-          ...baseDoc.layout,
-          paperSize: 'letter',
-          singleColumn: template.defaultSingleColumn,
-          columnBalance: 0,
-          showPhoto: template.defaultShowPhoto,
-          pictureStyle: template.defaultPictureStyle,
-          margins: 36,
-          contentSpacing: 13,
-          leftSections,
-          rightSections,
-        },
+        layout: { ...doc.layout, paperSize: 'letter', margins: 36, contentSpacing: 13 },
       };
     }, [template, baseDoc, keepCurrentStyle]);
 
@@ -101,21 +86,6 @@ export const TemplatePreviewCard: React.FC<TemplatePreviewCardProps> = React.mem
             <div className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-white shadow-md">
               <Check className="h-3.5 w-3.5" />
             </div>
-          )}
-
-          {template.defaultSingleColumn && (
-            <span
-              title="Single column: screening software (ATS) reads it top to bottom in the right order."
-              className="absolute bottom-2 left-2 rounded-md bg-sky-700/95 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-white shadow-xs"
-            >
-              ATS-SAFE
-            </span>
-          )}
-
-          {template.originallyPro && (
-            <span className="absolute left-2 top-2 rounded-md bg-emerald-600/95 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-white shadow-xs">
-              PRO • FREE
-            </span>
           )}
         </div>
 

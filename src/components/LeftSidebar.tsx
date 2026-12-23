@@ -19,9 +19,10 @@ import {
 } from 'lucide-react';
 import { SECTION_MAP, TEMPLATES } from '../data/presets';
 import { ROLE_EXAMPLES, RoleExamplePreset } from '../data/roleExamples';
-import { createId } from '../data/defaultDocument';
+import { createDefaultDocument, createId } from '../data/defaultDocument';
 import { ResumeDocument, SavedSnippet, SectionType, TemplateDefinition } from '../types/resume';
 import { applyTemplate } from '../utils/applyTemplate';
+import { isBlankEntry } from '../utils/assistant/protocol';
 import { analyzeResumeAts, generateBulletSuggestions } from '../utils/atsAnalyzer';
 import { CoverLetterTone, generateTailoredCoverLetter } from '../utils/careerToolkit';
 import { buildPlainTextResume } from '../utils/exporters';
@@ -89,6 +90,19 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const atsReport = useMemo(() => analyzeResumeAts(doc), [doc]);
+  // Previews of a nearly empty resume all look the same, so those show sample text instead.
+  const hasEnoughToPreview =
+    Object.values(doc.sections).flatMap((entries) => entries || []).filter((entry) => !isBlankEntry(entry)).length >= 3;
+  const templatePreviewDoc = useMemo<ResumeDocument>(() => {
+    if (hasEnoughToPreview) return doc;
+    const sample = createDefaultDocument('resume');
+    return {
+      ...doc,
+      header: { ...sample.header, fullName: doc.header.fullName || sample.header.fullName, title: doc.header.title || sample.header.title },
+      sections: sample.sections,
+      layout: { ...sample.layout },
+    };
+  }, [doc, hasEnoughToPreview]);
   const bulletSuggestions = useMemo(() => generateBulletSuggestions(doc), [doc]);
   const jobMatchScore = useMemo(() => {
     if (!doc.targetJobDescription || doc.targetJobDescription.trim().length < 25) return null;
@@ -497,7 +511,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <SectionPicker doc={doc} onChangeDoc={onChangeDoc} variant="full" onNotify={onNotify} />
             )}
 
-            {/* 3. TEMPLATES (16) + INDUSTRY ROLE EXAMPLES (6) */}
+            {/* 3. TEMPLATES + ROLE EXAMPLES */}
             {activeTool === 'templates' && (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
@@ -527,6 +541,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
                 {templateTab === 'templates' ? (
                   <>
+                    <p className="text-[11px] text-slate-600">
+                      Every template is one column of plain text with no photo, so hiring software (ATS) can read it.
+                      {!hasEnoughToPreview && ' The previews use sample text until you add your own.'}
+                    </p>
                     <div className="flex flex-wrap gap-1">
                       {['All', 'Modern', 'Classic', 'Technical', 'Executive', 'Creative'].map((cat) => (
                         <button
@@ -560,7 +578,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                           <TemplatePreviewCard
                             key={tpl.id}
                             template={tpl}
-                            baseDoc={doc}
+                            baseDoc={templatePreviewDoc}
                             active={doc.templateId === tpl.id}
                             keepCurrentStyle={keepCurrentStyle}
                             onSelect={handleApplyTemplate}

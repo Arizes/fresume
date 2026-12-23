@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Link2 } from 'lucide-react';
 import { TEMPLATES } from '../data/presets';
+import { applyTemplate } from '../utils/applyTemplate';
 import { createDefaultDocument, STARTER_TEMPLATE } from '../data/defaultDocument';
 import { ResumeDocument, TemplateDefinition, TemplateId } from '../types/resume';
 import { ResumeCanvas } from './ResumeCanvas';
@@ -26,24 +27,7 @@ const HERO_TEMPLATES: TemplateId[] = [STARTER_TEMPLATE, 'executive', 'minimalist
 const CATEGORIES = ['All', 'Classic', 'Modern', 'Creative', 'Technical', 'Executive'] as const;
 
 function docForTemplate(base: ResumeDocument, tpl: TemplateDefinition): ResumeDocument {
-  return {
-    ...base,
-    type: 'resume',
-    templateId: tpl.id,
-    themeId: tpl.defaultThemeId,
-    fontId: tpl.defaultFontId,
-    backgroundId: 'none',
-    layout: {
-      ...base.layout,
-      paperSize: 'letter',
-      singleColumn: tpl.defaultSingleColumn,
-      columnBalance: 0,
-      showPhoto: tpl.defaultShowPhoto,
-      pictureStyle: tpl.defaultPictureStyle,
-      leftSections: tpl.defaultLeftSections ?? base.layout.leftSections,
-      rightSections: tpl.defaultRightSections ?? base.layout.rightSections,
-    },
-  };
+  return { ...applyTemplate(base, tpl), type: 'resume', backgroundId: 'none' };
 }
 
 /** A real, read-only resume page scaled to the width of its frame. */
