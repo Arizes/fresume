@@ -19,7 +19,7 @@
   --edge: clamp(16px, 3vw, 40px);
   --content: 1240px;
   /* Side padding that keeps content in a centered column on wide screens. */
-  --margin: max(var(--edge), calc((100vw - var(--content)) / 2));
+  --margin: max(var(--edge), calc((100vw - var(--content)) / 2), env(safe-area-inset-left), env(safe-area-inset-right));
   --gap-section: clamp(64px, 7vw, 120px);
   --cut: 18%;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -583,4 +583,23 @@
   .fh-blocks { height: 22svh; min-height: 120px; }
   .fh-blocks span { font-size: 9vw; }
   .fh-foot-cols { grid-template-columns: 1fr 1fr; }
+  .fh-link { display: inline-flex; align-items: center; min-height: 44px; }
+  /* One row to swipe, instead of a last chip alone on its own line. */
+  .fh-templates {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: calc(var(--margin) * -1);
+    padding-inline: var(--margin);
+    max-width: 100vw;
+  }
+  .fh-templates::-webkit-scrollbar { display: none; }
+  .fh-templates button { flex: none; min-height: 44px; }
+  /* The template row is swiped by hand. */
+  .fh-arrows { display: none; }
+  .fh-stops button { min-height: 44px; }
+  .fh-close input { height: 1.4em; margin: 0.2em 0; }
+  .fh-close-dot { display: none; }
+  .fh-foot-cols a, .fh-foot-cols button { min-height: 44px; margin-top: 0; display: flex; align-items: center; }
+  .fh-foot-last .fh-btn { flex: none; white-space: nowrap; }
 }

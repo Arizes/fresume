@@ -212,7 +212,7 @@ const STAGES = [
   {
     name: 'Edit',
     clause: 'Type right on the page.',
-    text: 'There are no forms to fill. Click any line of the resume and change it, with bold, italics and links where you need them.',
+    text: 'Pick any line of your resume and change it, with bold, italics and links where you need them.',
   },
   {
     name: 'Style',
@@ -514,7 +514,7 @@ export const HomePage: React.FC<HomePageProps> = ({ hasWork, onStart, onContinue
         >
           <label htmlFor="fh-close-name">My name is </label>
           <input id="fh-close-name" value={closingName} onChange={(e) => setClosingName(e.target.value)} placeholder="your name" maxLength={40} autoComplete="name" />
-          . Let’s <button type="submit">start</button>
+          <span className="fh-close-dot">. </span>Let’s <button type="submit">start</button>
         </form>
         <p className="fh-close-note">
           This opens the editor with your name on a new resume. Nothing is sent anywhere; it stays in this browser.

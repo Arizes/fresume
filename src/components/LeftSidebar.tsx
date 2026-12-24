@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bookmark,
@@ -48,6 +48,8 @@ export type SidebarTool =
 
 interface LeftSidebarProps {
   activeTool: SidebarTool;
+  /** Opens the template tool on its examples or templates; left out, it stays where it was. */
+  showExamples?: boolean;
   onSelectTool: (tool: SidebarTool) => void;
   doc: ResumeDocument;
   onChangeDoc: (updater: (prev: ResumeDocument) => ResumeDocument) => void;
@@ -61,6 +63,7 @@ interface LeftSidebarProps {
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   activeTool,
+  showExamples,
   onSelectTool,
   doc,
   onChangeDoc,
@@ -77,6 +80,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [isDragOverImport, setIsDragOverImport] = useState(false);
 
   const [templateTab, setTemplateTab] = useState<'templates' | 'examples'>('templates');
+  useEffect(() => {
+    if (activeTool === 'templates' && showExamples !== undefined) setTemplateTab(showExamples ? 'examples' : 'templates');
+  }, [activeTool, showExamples]);
   const [templateCat, setTemplateCat] = useState<string>('All');
   const [keepCurrentStyle, setKeepCurrentStyle] = useState(false);
   const [showAtsPlainText, setShowAtsPlainText] = useState(false);
@@ -317,7 +323,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   return (
     <>
       {/* Left Floating Rail */}
-      <aside className="no-print fixed left-3 top-20 z-30 flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur-md">
+      <aside className="no-print phone:hidden fixed left-3 top-20 z-30 flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur-md">
         {tools.map((tool) => {
           const isActive = activeTool === tool.id;
           return (
@@ -348,25 +354,31 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         })}
       </aside>
 
-      {/* Slide-out Drawer */}
+      {/* Slide-out Drawer; on phones a sheet along the bottom. The template sheet leaves the page in view. */}
+      {activeTool && activeTool !== 'templates' && (
+        <div aria-hidden="true" onClick={() => onSelectTool(null)} className="no-print fixed inset-0 z-40 hidden bg-slate-900/40 phone:block" />
+      )}
       {activeTool && (
         <div
-          className={`no-print fixed left-24 top-20 z-30 flex max-h-[calc(100vh-6rem)] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl ${drawerWidthClass}`}
+          className={`phone-panel no-print fixed left-24 top-20 z-30 flex max-h-[calc(100vh-6rem)] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl phone:inset-x-0 phone:bottom-0 phone:top-auto phone:z-40 phone:w-full phone:rounded-b-none ${
+            activeTool === 'templates' ? 'phone:h-[56dvh]' : 'phone:max-h-[88dvh]'
+          } ${drawerWidthClass}`}
         >
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <h3 className="text-sm font-bold text-slate-900">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 phone:py-1 phone:pr-1">
+            <h3 className="text-sm font-bold phone:text-base text-slate-900">
               {tools.find((t) => t.id === activeTool)?.label}
             </h3>
             <button
               type="button"
               onClick={() => onSelectTool(null)}
+              aria-label="Close"
               className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="panel-scroll flex-1 overflow-y-auto p-4 text-xs">
+          <div className="panel-scroll flex-1 overflow-y-auto overscroll-contain p-4 text-xs phone:pb-[max(1rem,env(safe-area-inset-bottom))]">
             {/* 1. UPGRADED 5-AREA ATS CHECKER + PLAIN-TEXT PARSER VIEW */}
             {activeTool === 'ats' && (
               <div className="space-y-4">
@@ -714,7 +726,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             {activeTool === 'saved' && (
               <div className="space-y-3">
                 <p className="text-[11px] text-slate-500">
-                  Hover any work experience, project, or achievement on the canvas and click the bookmark icon to save reusable entries here.
+                  Save a job, project or achievement with its bookmark icon, and you can add it to any resume from here.
                 </p>
                 {savedSnippets.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-slate-400">

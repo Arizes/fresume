@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -14,6 +15,7 @@ import {
   Linkedin,
   Mail,
   MapPin,
+  MoreHorizontal,
   Pencil,
   Phone,
   Plus,
@@ -23,6 +25,7 @@ import {
   Twitter,
   EyeOff,
   ImagePlus,
+  X,
 } from 'lucide-react';
 import {
   BACKGROUNDS,
@@ -41,6 +44,7 @@ import {
   ResumeDocument,
   SectionEntry,
   SectionType,
+  TemplateDefinition,
   TemplateHeaderStyle,
   TemplateHeadingStyle,
 } from '../types/resume';
@@ -61,7 +65,49 @@ interface ResumeCanvasProps {
   onSaveSnippet?: (sectionType: SectionType, entry: SectionEntry) => void;
   onOpenContactsModal?: () => void;
   readOnly?: boolean;
+  /** With `readOnly`: this is the page that gets printed, so add its print rules and page breaks. */
+  paged?: boolean;
+  /** Full-width fields and finger-sized buttons, for phones. Edits the same document, never printed. */
+  touch?: boolean;
 }
+
+/** How the fields look while editing on a phone, whatever template the page uses. */
+const TOUCH_TEMPLATE: TemplateDefinition = {
+  ...(TEMPLATES.find((t) => t.id === 'simple') || TEMPLATES[0]),
+  nameSize: 1.4,
+  headingSize: 1.12,
+  bullet: 'disc',
+};
+
+const touchView = (doc: ResumeDocument): ResumeDocument => ({
+  ...doc,
+  applyColorToBackground: false,
+  backgroundId: 'none',
+  fontId: 'inter',
+  layout: { ...doc.layout, singleColumn: true, margins: 14, contentSpacing: 12, showCreationDate: false },
+  typography: { ...doc.typography, fontSize: 16, lineHeight: 1.5, wordSpacing: 0, letterSpacing: 0 },
+});
+
+const ADD_LABELS: Partial<Record<SectionType, string>> = {
+  experience: 'Add a job',
+  education: 'Add a school',
+  skills: 'Add a skill',
+  languages: 'Add a language',
+  projects: 'Add a project',
+};
+
+const touchButton =
+  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-700 active:bg-slate-100 disabled:opacity-35 cursor-pointer';
+const touchIconButton =
+  'grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-500 active:bg-slate-100 disabled:opacity-35 cursor-pointer';
+
+/** Adds something and puts the cursor in it. Safari only opens the keyboard when both happen in the tap. */
+const addAndFocus = (button: HTMLElement, scope: string, item: string, add: () => void) => {
+  const root = button.closest(scope);
+  flushSync(add);
+  const items = root?.querySelectorAll<HTMLElement>(item);
+  items?.[items.length - 1]?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
+};
 
 const LOGO_TILE = 'h-full w-full rounded border border-slate-200 bg-white object-contain p-px';
 
@@ -87,13 +133,17 @@ const DEFAULT_AVATAR_SVG = (bg: string, accent: string) =>
   )}`;
 
 export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
-  doc,
+  doc: sourceDoc,
   onChangeDoc,
   onFocusRichElement,
   onSaveSnippet,
   onOpenContactsModal,
   readOnly = false,
+  paged = !readOnly,
+  touch = false,
 }) => {
+  const doc = useMemo(() => (touch ? touchView(sourceDoc) : sourceDoc), [touch, sourceDoc]);
+  const twoColumns = !sourceDoc.layout.singleColumn;
   const [activeSection, setActiveSection] = useState<SectionType | null>(null);
   const [openSettingsSection, setOpenSettingsSection] = useState<SectionType | null>(null);
   const [editingDateKey, setEditingDateKey] = useState<string | null>(null);
@@ -104,7 +154,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   const articleRef = useRef<HTMLElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
-  const template = TEMPLATES.find((t) => t.id === doc.templateId) || TEMPLATES[0];
+  const template = touch ? TOUCH_TEMPLATE : TEMPLATES.find((t) => t.id === doc.templateId) || TEMPLATES[0];
   const presetTheme = COLOR_THEMES.find((c) => c.id === doc.themeId) || COLOR_THEMES[0];
   const theme = doc.customTheme
     ? {
@@ -157,7 +207,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
   // Track multi-page height so we can render subtle page-break indicators (hidden in print)
   useEffect(() => {
-    if (readOnly || !articleRef.current) return;
+    if (!paged || touch || !articleRef.current) return;
     const el = articleRef.current;
     const measure = () => {
       // The empty space under the last section does not need a page of its own.
@@ -181,7 +231,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [readOnly, firstPagePx, nextPagePx, doc]);
+  }, [paged, touch, firstPagePx, nextPagePx, doc]);
 
   const pageLabel =
     doc.layout.pageNumberFormat === 'slash'
@@ -221,7 +271,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     lineHeight: doc.typography.lineHeight ?? 1.46,
     backgroundImage: bgImage,
     backgroundSize: background.backgroundSize || 'auto',
-    backgroundColor: doc.applyColorToBackground ? `${theme.main}08` : paperColor,
+    backgroundColor: touch ? 'transparent' : doc.applyColorToBackground ? `${theme.main}08` : paperColor,
   };
 
   const noop = () => {};
@@ -485,6 +535,22 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
   /** Contact details as text: "email | phone | city", or as cells with a line on top. */
   const renderContactList = (color: string) => {
+    if (touch) {
+      const filled = visibleContacts.map((c) => (doc.header[c.key] as string)?.trim()).filter(Boolean);
+      return (
+        <button
+          type="button"
+          onClick={onOpenContactsModal}
+          className="flex min-h-11 w-full items-center gap-2.5 rounded-[10px] bg-slate-100 px-3 py-2 text-left text-slate-800 active:bg-slate-200 cursor-pointer"
+        >
+          <span className="min-w-0 flex-1">
+            {filled.length ? filled.join(' · ') : <span className="text-slate-500">Email, phone, city and links</span>}
+          </span>
+          <Pencil className="h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
+          <span className="sr-only">Edit contact details</span>
+        </button>
+      );
+    }
     const cells = template.contacts === 'cells';
     return (
       // Only positioned on hover, and no `opacity`: browsers write such text into the PDF out of order.
@@ -543,14 +609,19 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       onChangeDoc((prev) => ({ ...prev, updatedAt: new Date().toISOString(), header: { ...prev.header, photoDataUrl: undefined } }));
     const hidePhoto = () =>
       onChangeDoc((prev) => ({ ...prev, updatedAt: new Date().toISOString(), layout: { ...prev.layout, showPhoto: false } }));
-    const toolBtn =
-      'inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-semibold leading-none text-slate-700 hover:bg-slate-100 cursor-pointer';
+    const toolBtn = touch
+      ? touchButton
+      : 'inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-semibold leading-none text-slate-700 hover:bg-slate-100 cursor-pointer';
 
     return (
-      <div className="group/photo relative shrink-0">
+      <div className={touch ? 'flex flex-row-reverse items-center justify-end gap-2' : 'group/photo relative shrink-0'}>
         {!readOnly && (
           <div
-            className="no-print absolute left-1/2 top-[calc(100%-2px)] z-20 hidden -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-md border border-slate-200 bg-white p-0.5 shadow-md group-hover/photo:flex group-focus-within/photo:flex"
+            className={
+              touch
+                ? 'mb-1 flex items-center'
+                : 'no-print absolute left-1/2 top-[calc(100%-2px)] z-20 hidden -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-md border border-slate-200 bg-white p-0.5 shadow-md group-hover/photo:flex group-focus-within/photo:flex'
+            }
             role="toolbar"
             aria-label="Profile photo"
           >
@@ -562,7 +633,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                 <Trash2 className="h-3 w-3" /> Remove
               </button>
             )}
-            <button type="button" className={toolBtn} onClick={hidePhoto} title="Hide the photo (turn it back on with the Photo button above the page)">
+            <button type="button" className={toolBtn} onClick={hidePhoto} title={touch ? undefined : 'Hide the photo (turn it back on with the Photo button above the page)'}>
               <EyeOff className="h-3 w-3" /> Hide
             </button>
           </div>
@@ -656,7 +727,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     const { className = '', style } = look[template.heading];
 
     return (
-      <div key={template.heading} className={`mb-1.5 ${className}`} style={style}>
+      <div key={template.heading} className={touch ? 'min-w-0 flex-1' : `mb-1.5 ${className}`} style={style}>
         <EditableField
           tag="h2"
           value={title}
@@ -689,7 +760,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
               type="button"
               disabled={readOnly}
               onClick={() => onSetLevel(n)}
-              className={`h-1.5 flex-1 rounded-full transition-colors ${readOnly ? '' : 'cursor-pointer'}`}
+              className={`${touch ? 'h-6' : 'h-1.5'} flex-1 rounded-full transition-colors ${readOnly ? '' : 'cursor-pointer'}`}
               style={{
                 backgroundColor:
                   n <= level
@@ -711,7 +782,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
               type="button"
               disabled={readOnly}
               onClick={() => onSetLevel(n)}
-              className={`h-2.5 w-2.5 rounded-full ${readOnly ? '' : 'cursor-pointer hover:scale-125'}`}
+              className={`${touch ? 'h-6 w-6' : 'h-2.5 w-2.5'} rounded-full ${readOnly ? '' : 'cursor-pointer hover:scale-125'}`}
               style={{
                 backgroundColor:
                   n <= level
@@ -736,7 +807,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
               className={readOnly ? '' : 'cursor-pointer'}
             >
               <Star
-                className="h-3 w-3"
+                className={touch ? 'h-7 w-7' : 'h-3 w-3'}
                 style={{
                   color: n <= level ? 'var(--d-color-accent)' : '#cbd5e1',
                   fill: n <= level ? 'var(--d-color-accent)' : 'none',
@@ -774,11 +845,26 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
 
     /** Entries as running text: "Excel, Salesforce, Forecasting". */
     const renderInlineList = (renderItem: (entry: SectionEntry) => React.ReactNode) => (
-      <div className="text-slate-800">
+      <div className={touch ? 'flex flex-wrap gap-2 text-slate-800' : 'text-slate-800'}>
         {entries.map((entry, idx) => {
           const blank = !stripHtmlClean(entry.title);
           const last = !entries.slice(idx + 1).some((e) => stripHtmlClean(e.title));
           if (readOnly && blank) return null;
+          if (touch) {
+            return (
+              <span key={entry.id} data-entry className="touch-chip flex max-w-full flex-wrap items-center rounded-[10px] bg-slate-100">
+                {renderItem(entry)}
+                <button
+                  type="button"
+                  aria-label={`Delete ${stripHtmlClean(entry.title) || 'entry'}`}
+                  onClick={() => deleteEntry(sectionType, entry.id)}
+                  className={touchIconButton}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </span>
+            );
+          }
           return (
             <span key={entry.id} className={`group/item ${blank ? 'print:hidden' : ''}`}>
               {renderItem(entry)}
@@ -805,7 +891,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         return (
           <div className="space-y-2">
             {entries.map((entry) => (
-              <div key={entry.id} className="group/item relative">
+              <div key={entry.id} data-entry className="group/item relative">
                 <div className="flex items-center justify-between gap-2">
                   <EditableField
                     tag="span"
@@ -827,7 +913,8 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       <button
                         type="button"
                         onClick={() => deleteEntry(sectionType, entry.id)}
-                        className="no-print hidden text-slate-400 hover:text-rose-500 group-hover/item:inline-flex cursor-pointer"
+                        aria-label="Delete skill"
+                        className={touch ? touchIconButton : 'no-print hidden text-slate-400 hover:text-rose-500 group-hover/item:inline-flex cursor-pointer'}
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -890,7 +977,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   level: undefined,
                 }))
               }
-              className="no-print ml-1 field-sizing-content appearance-none bg-transparent text-slate-600 focus:outline-none cursor-pointer"
+              className={`no-print ml-1 field-sizing-content bg-transparent text-slate-600 focus:outline-none cursor-pointer ${touch ? 'min-h-11 max-w-[60vw]' : 'appearance-none'}`}
             >
               {!level && <option value="">Choose a level</option>}
               {[...new Set([...(level ? [level] : []), ...LANGUAGE_PROFICIENCIES])].map((p) => (
@@ -908,7 +995,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       return (
         <div className="space-y-1.5">
           {entries.map((entry) => (
-            <div key={entry.id} className={`group/item ${isBlankEntry(entry) ? 'print:hidden' : ''}`}>
+            <div key={entry.id} data-entry className={`group/item ${isBlankEntry(entry) ? 'print:hidden' : ''}`}>
               <div className="flex items-center justify-between gap-2">
                 <span>
                   {renderName(entry)}
@@ -924,7 +1011,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       type="button"
                       aria-label="Delete language"
                       onClick={() => deleteEntry(sectionType, entry.id)}
-                      className="no-print hidden text-slate-400 hover:text-rose-500 group-hover/item:inline-flex cursor-pointer"
+                      className={touch ? touchIconButton : 'no-print hidden text-slate-400 hover:text-rose-500 group-hover/item:inline-flex cursor-pointer'}
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -978,7 +1065,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       return (
         <div className="space-y-3">
           {entries.map((entry) => (
-            <div key={entry.id} className="fresumey-entry group/item relative">
+            <div key={entry.id} data-entry className="fresumey-entry group/item relative">
               <div className="flex items-start justify-between gap-2">
                 <EditableField
                   tag="div"
@@ -993,7 +1080,8 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   <button
                     type="button"
                     onClick={() => deleteEntry(sectionType, entry.id)}
-                    className="no-print hidden text-slate-400 hover:text-rose-600 group-hover/item:inline cursor-pointer"
+                    aria-label="Delete reference"
+                    className={touch ? touchIconButton : 'no-print hidden text-slate-400 hover:text-rose-600 group-hover/item:inline cursor-pointer'}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -1018,7 +1106,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                   readOnly={readOnly}
                   placeholder="Contact Person"
                 />
-                <span>|</span>
+                {!touch && <span>|</span>}
                 <EditableField
                   tag="span"
                   value={entry.contactEmail || ''}
@@ -1098,20 +1186,20 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       onClick={() =>
                         !readOnly && setEditingDateKey(editingDateKey === dateKey ? null : dateKey)
                       }
-                      className={`flex items-center gap-1 ${readOnly ? '' : 'cursor-pointer hover:underline'}`}
+                      className={touch ? 'mt-1.5 flex min-h-11 w-full items-center gap-2 rounded-[10px] bg-slate-100 px-3 active:bg-slate-200 cursor-pointer' : `flex items-center gap-1 ${readOnly ? '' : 'cursor-pointer hover:underline'}`}
                     >
-                      {!readOnly && <Calendar className="no-print h-3 w-3 opacity-70" />}
+                      {!readOnly && <Calendar className={touch ? 'h-4 w-4 text-teal-700' : 'no-print h-3 w-3 opacity-70'} />}
                       {formattedDates ? <span>{formattedDates}</span> : <span className="no-print">Add dates</span>}
                     </button>
 
                     {!readOnly && editingDateKey === dateKey && (
-                      <div className={`no-print absolute ${datesRight ? 'right-0' : 'left-0'} top-6 z-40 w-60 rounded-xl border border-slate-200 bg-white p-3 text-left font-normal text-slate-800 shadow-xl`}>
+                      <div className={`no-print ${touch ? 'phone-panel mt-1.5' : `absolute ${datesRight ? 'right-0' : 'left-0'} top-6 z-40 w-60`} rounded-xl border border-slate-200 bg-white p-3 text-left font-normal text-slate-800 shadow-xl`}>
                         <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-700">
                           <span>Edit Dates</span>
                           <button
                             type="button"
                             onClick={() => setEditingDateKey(null)}
-                            className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                            className={touch ? '-my-2 -mr-2 px-3 font-semibold text-teal-800 cursor-pointer' : 'text-slate-400 hover:text-slate-600 cursor-pointer'}
                           >
                             Done
                           </button>
@@ -1169,11 +1257,12 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           return (
             <div
               key={entry.id}
+              data-entry
               className={`fresumey-entry group/entry relative ${isBlankEntry(entry) ? 'print:hidden' : ''} ${
                 ruled && entryIdx > 0 ? 'border-t border-slate-200 pt-2.5' : ''
               }`}
             >
-              {!readOnly && (
+              {!readOnly && !touch && (
                 <div className="no-print absolute -right-1 top-5 hidden items-center gap-0.5 rounded-md border border-slate-200 bg-white/95 p-0.5 shadow-sm group-hover/entry:flex">
                   {entries.length > 1 && (
                     <>
@@ -1296,7 +1385,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                     )}
                     {isTimeline && entry.location !== undefined && (!readOnly || entry.location) && (
                       <>
-                        <span className={entry.subtitle && entry.location ? '' : 'print:hidden'}>, </span>
+                        {!touch && <span className={entry.subtitle && entry.location ? '' : 'print:hidden'}>, </span>}
                         <EditableField
                           tag="span"
                           value={entry.location || ''}
@@ -1309,7 +1398,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                     )}
                     {sectionType === 'education' && (entry.gpa || !readOnly) && (
                       <>
-                        <span className={entry.gpa ? '' : 'print:hidden'}> | </span>
+                        {!touch && <span className={entry.gpa ? '' : 'print:hidden'}> | </span>}
                         <EditableField
                           tag="span"
                           value={entry.gpa || ''}
@@ -1321,7 +1410,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       </>
                     )}
                     {!readOnly && entry.logoAsk && href && (
-                      <span className="no-print ml-2 inline-flex flex-wrap items-center gap-x-1.5 rounded bg-teal-50 px-1.5 text-[11px] text-slate-700">
+                      <span className={touch ? 'mt-1.5 flex flex-wrap items-center gap-x-4 rounded-[10px] bg-teal-50 px-3 text-sm text-slate-700 [&>button]:min-h-11' : 'no-print ml-2 inline-flex flex-wrap items-center gap-x-1.5 rounded bg-teal-50 px-1.5 text-[11px] text-slate-700'}>
                         {new URL(href).hostname.replace(/^www\./, '')} added. Right {noun}?
                         <button
                           type="button"
@@ -1344,7 +1433,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                         type="button"
                         data-logo-button
                         onClick={toggleLinkPopup}
-                        className={`no-print ml-2 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-teal-700 cursor-pointer ${
+                        className={touch ? `${touchButton} -ml-1 mt-1` : `no-print ml-2 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-teal-700 cursor-pointer ${
                           isTimeline && !entry.url && !logo ? '' : 'invisible group-hover/entry:visible focus-visible:visible'
                         }`}
                       >
@@ -1395,11 +1484,12 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                     {(entry.bullets || []).map((bullet, bIdx) => (
                       <li
                         key={bIdx}
-                        className={`group/bullet flex items-start gap-2 text-slate-700 ${
+                        data-bullet
+                        className={`group/bullet flex items-start text-slate-700 ${touch ? 'gap-1' : 'gap-2'} ${
                           stripHtmlClean(bullet) ? '' : readOnly ? 'hidden' : 'print:hidden'
                         }`}
                       >
-                        {bulletMarker}
+                        {!touch && bulletMarker}
                         <EditableField
                           tag="div"
                           value={bullet}
@@ -1425,15 +1515,16 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                                 bullets: (e.bullets || []).filter((_, i) => i !== bIdx),
                               }))
                             }
-                            className="no-print hidden shrink-0 px-1 text-slate-300 hover:text-rose-500 group-hover/bullet:inline cursor-pointer"
+                            aria-label="Delete bullet"
+                            className={touch ? `${touchIconButton} mt-1.5 -mr-2` : 'no-print hidden shrink-0 px-1 text-slate-300 hover:text-rose-500 group-hover/bullet:inline cursor-pointer'}
                           >
-                            ×
+                            {touch ? <X className="h-4 w-4" aria-hidden="true" /> : '×'}
                           </button>
                         )}
                       </li>
                     ))}
                   </ul>
-                  {!readOnly && (
+                  {!readOnly && !touch && (
                     <button
                       type="button"
                       onClick={() =>
@@ -1447,6 +1538,44 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       <Plus className="h-3 w-3" /> Add bullet
                     </button>
                   )}
+                </div>
+              )}
+
+              {touch && (
+                <div className="mt-1 flex items-center">
+                  {isTimeline && (
+                    <button
+                      type="button"
+                      onClick={(e) =>
+                        addAndFocus(e.currentTarget, '[data-entry]', '[data-bullet]', () =>
+                          updateEntry(sectionType, entry.id, (item) => ({ ...item, bullets: [...(item.bullets || []), ''] }))
+                        )
+                      }
+                      className={`${touchButton} -ml-2 !text-teal-800`}
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" /> Bullet
+                    </button>
+                  )}
+                  <span className="ml-auto -mr-2 flex">
+                    {entries.length > 1 && (
+                      <>
+                        <button type="button" aria-label="Move up" disabled={entryIdx === 0} onClick={() => moveEntry(sectionType, entry.id, -1)} className={touchIconButton}>
+                          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button type="button" aria-label="Move down" disabled={entryIdx === entries.length - 1} onClick={() => moveEntry(sectionType, entry.id, 1)} className={touchIconButton}>
+                          <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
+                    {onSaveSnippet && (
+                      <button type="button" aria-label="Save to reuse" onClick={() => onSaveSnippet(sectionType, entry)} className={touchIconButton}>
+                        <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+                    <button type="button" aria-label="Delete" onClick={() => deleteEntry(sectionType, entry.id)} className={touchIconButton}>
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </span>
                 </div>
               )}
             </div>
@@ -1496,9 +1625,9 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           e.preventDefault();
           dropSectionOnto(col, sectionType);
         }}
-        onMouseEnter={() => !readOnly && setActiveSection(sectionType)}
+        onMouseEnter={() => !readOnly && !touch && setActiveSection(sectionType)}
         onMouseLeave={() => {
-          if (!readOnly && openSettingsSection !== sectionType) setActiveSection(null);
+          if (!readOnly && !touch && openSettingsSection !== sectionType) setActiveSection(null);
         }}
         style={
           banded
@@ -1514,7 +1643,52 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           isEmpty ? 'print:hidden' : ''
         } ${isDragTarget ? 'ring-2 ring-teal-500 ring-offset-2' : ''}`}
       >
-        {!readOnly && (
+        {touch && (
+          <div className="mb-2 flex items-center gap-1">
+            {renderSectionHeading(sectionType)}
+            <button
+              type="button"
+              aria-expanded={isActive}
+              aria-label={`Options for ${doc.sectionTitles[sectionType] || meta.label}`}
+              onClick={() => {
+                setActiveSection(isActive ? null : sectionType);
+                setOpenSettingsSection(null);
+              }}
+              className={`${touchIconButton} -mr-2`}
+            >
+              <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {touch && isActive && (
+          <div className="mb-3 grid grid-cols-2 gap-x-1 rounded-xl border border-slate-200 bg-slate-50 p-1 [&>button]:justify-start [&>button]:whitespace-nowrap [&>button]:px-2">
+            <button type="button" className={touchButton} disabled={idx === 0} onClick={() => moveSection(col, sectionType, -1)}>
+              <ArrowUp className="h-4 w-4" aria-hidden="true" /> Move up
+            </button>
+            <button type="button" className={touchButton} disabled={idx === total - 1} onClick={() => moveSection(col, sectionType, 1)}>
+              <ArrowDown className="h-4 w-4" aria-hidden="true" /> Move down
+            </button>
+            {twoColumns && (
+              <button type="button" className={touchButton} onClick={() => swapSectionColumn(col, sectionType)}>
+                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" /> {col === 'left' ? 'To right column' : 'To left column'}
+              </button>
+            )}
+            {hasStyleSettings && (
+              <button
+                type="button"
+                className={touchButton}
+                onClick={() => setOpenSettingsSection(openSettingsSection === sectionType ? null : sectionType)}
+              >
+                <Settings2 className="h-4 w-4" aria-hidden="true" /> Style
+              </button>
+            )}
+            <button type="button" className={`${touchButton} !text-rose-700`} onClick={() => removeSectionFromLayout(col, sectionType)}>
+              <EyeOff className="h-4 w-4" aria-hidden="true" /> Hide section
+            </button>
+          </div>
+        )}
+
+        {!readOnly && !touch && (
           <div
             className={`no-print absolute -top-7 right-0 z-30 flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-slate-700 shadow-md transition-opacity ${
               isActive ? 'opacity-100' : 'pointer-events-none opacity-0'
@@ -1597,7 +1771,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         )}
 
         {!readOnly && openSettingsSection === sectionType && hasStyleSettings && (
-          <div className="no-print absolute right-0 top-1 z-40 w-56 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-800 shadow-xl">
+          <div className={`no-print rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-800 ${touch ? 'phone-panel mb-3' : 'absolute right-0 top-1 z-40 w-56 shadow-xl'}`}>
             <div className="mb-2 flex items-center justify-between font-semibold text-slate-800">
               <span>Section Style</span>
               <button
@@ -1646,8 +1820,17 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
           </div>
         )}
 
-        {renderSectionHeading(sectionType)}
+        {!touch && renderSectionHeading(sectionType)}
         <div style={{ paddingLeft: contentIndent }}>{renderSectionContent(sectionType)}</div>
+        {touch && (
+          <button
+            type="button"
+            onClick={(e) => addAndFocus(e.currentTarget, 'section', '[data-entry]', () => addEntry(sectionType))}
+            className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[10px] border border-teal-200 bg-teal-50 text-sm font-semibold text-teal-800 active:bg-teal-100 cursor-pointer"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" /> {ADD_LABELS[sectionType] || 'Add an entry'}
+          </button>
+        )}
       </section>
     );
   };
@@ -1665,9 +1848,9 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       }));
 
     return (
-      <div className="space-y-5" style={{ padding: 'var(--d-page-margin)' }}>
-        <div className="flex items-start justify-between gap-6 text-[0.94em] text-slate-700">
-          <div className="space-y-0.5">
+      <div className={touch ? 'touch-letter mt-3 space-y-4' : 'space-y-5'} style={{ padding: 'var(--d-page-margin)' }}>
+        <div className={touch ? 'space-y-4 text-slate-700' : 'flex items-start justify-between gap-6 text-[0.94em] text-slate-700'}>
+          <div className={touch ? 'space-y-1.5' : 'space-y-0.5'}>
             <div className="text-[0.8em] font-semibold uppercase tracking-wider text-slate-400">
               Recipient
             </div>
@@ -1700,7 +1883,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
               className="text-slate-500"
             />
           </div>
-          <div className="text-right">
+          <div className={touch ? undefined : 'text-right'}>
             <div className="text-[0.8em] font-semibold uppercase tracking-wider text-slate-400">
               Date
             </div>
@@ -1745,9 +1928,10 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
                       bodyParagraphs: cl.bodyParagraphs.filter((_, i) => i !== idx),
                     })
                   }
-                  className="no-print absolute -right-6 top-0 hidden text-slate-300 hover:text-rose-500 group-hover/para:inline cursor-pointer"
+                  aria-label="Delete paragraph"
+                  className={touch ? `${touchButton} -ml-2` : 'no-print absolute -right-6 top-0 hidden text-slate-300 hover:text-rose-500 group-hover/para:inline cursor-pointer'}
                 >
-                  ×
+                  {touch ? <><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete paragraph</> : '×'}
                 </button>
               )}
             </div>
@@ -1756,7 +1940,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
             <button
               type="button"
               onClick={() => updateCL({ bodyParagraphs: [...cl.bodyParagraphs, ''] })}
-              className="no-print inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-500 hover:border-teal-500 hover:text-teal-700 cursor-pointer"
+              className={`no-print inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 px-2.5 font-medium text-slate-500 hover:border-teal-500 hover:text-teal-700 cursor-pointer ${touch ? 'min-h-11 w-full justify-center text-sm' : 'py-1 text-xs'}`}
             >
               <Plus className="h-3.5 w-3.5" /> Add Paragraph
             </button>
@@ -1825,8 +2009,11 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
     if (singleColumn) {
       return (
         <div className="fresumey-body fresumey-single flex flex-1 flex-col" style={{ gap: sectionGap }}>
-          {/* Alternates between the two lists; `visibleSections` follows the same order. */}
-          {Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [
+          {/* Alternates between the two lists; `visibleSections` follows the same order. A two-column
+              page has no such order, so its phone view shows one column after the other. */}
+          {touch && twoColumns
+            ? [...left.map((_, i) => block('left', left, i)), ...right.map((_, i) => block('right', right, i))]
+            : Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [
             block('left', left, i),
             block('right', right, i),
           ])}
@@ -1881,7 +2068,7 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
         {renderPhoto(solid ? solidInk : theme.main)}
       </div>
     );
-    const row = `flex gap-5 ${centered ? 'flex-col-reverse items-stretch' : 'items-start'}`;
+    const row = `flex ${touch ? 'flex-col-reverse gap-1' : `gap-5 ${centered ? 'flex-col-reverse items-stretch' : 'items-start'}`}`;
 
     const nameAndTitle = (
       <>
@@ -2014,17 +2201,17 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
   return (
     <article
       ref={articleRef}
-      className={`fresumey-doc paper-${doc.layout.paperSize} ${
+      className={`fresumey-doc ${touch ? 'touch' : `paper-${doc.layout.paperSize}`} ${
         hasPageBackground ? 'has-page-background' : ''
       } ${
         toPaperEdge ? 'to-paper-edge' : ''
       } ${
-        readOnly ? 'is-preview' : 'mx-auto rounded-sm shadow-2xl ring-1 ring-slate-900/5'
+        touch ? '' : readOnly ? 'is-preview' : 'mx-auto rounded-sm shadow-2xl ring-1 ring-slate-900/5'
       } flex flex-col`}
       style={canvasStyle}
       onClick={readOnly ? noop : undefined}
     >
-      {!readOnly && <style>{pageCss}</style>}
+      {paged && !touch && <style>{pageCss}</style>}
       {template.page && (
         <div
           aria-hidden
@@ -2036,7 +2223,8 @@ export const ResumeCanvas: React.FC<ResumeCanvasProps> = ({
       {renderBody()}
 
       {/* Multi-Page Visual Break Guides (for unlimited pages; hidden in PDF print) */}
-      {!readOnly &&
+      {paged &&
+        !touch &&
         pageCount > 1 &&
         Array.from({ length: pageCount - 1 }, (_, i) => (
           <div
