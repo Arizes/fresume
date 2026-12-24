@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlignJustify,
   AlignLeft,
@@ -15,12 +15,22 @@ import {
 interface FloatingRichToolbarProps {
   targetEl: HTMLElement | null;
   onDismiss: () => void;
+  /** Sits above the on-screen keyboard with bigger buttons, and leaves with the cursor. */
+  phone?: boolean;
 }
+
+/** Height of the bottom bar, which the keyboard covers while it is open. */
+const PHONE_NAV_PX = 56;
 
 export const FloatingRichToolbar: React.FC<FloatingRichToolbarProps> = ({
   targetEl,
   onDismiss,
+  phone = false,
 }) => {
+  const latest = useRef({ targetEl, onDismiss });
+  latest.current = { targetEl, onDismiss };
+  // The cursor may have moved on to another field, whose toolbar should stay.
+  const dismissRef = useRef((el: HTMLElement) => latest.current.targetEl === el && latest.current.onDismiss());
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
   useEffect(() => {
@@ -34,6 +44,13 @@ export const FloatingRichToolbar: React.FC<FloatingRichToolbarProps> = ({
         setPos(null);
         return;
       }
+      if (phone) {
+        const view = window.visualViewport;
+        const height = view?.height ?? window.innerHeight;
+        const keyboardOpen = height < window.innerHeight - 120;
+        setPos({ top: (view?.offsetTop ?? 0) + height - 52 - (keyboardOpen ? 0 : PHONE_NAV_PX), left: 0 });
+        return;
+      }
       const rect = targetEl.getBoundingClientRect();
       const top = Math.max(64, rect.top - 46);
       const left = Math.min(window.innerWidth - 360, Math.max(80, rect.left));
@@ -43,11 +60,20 @@ export const FloatingRichToolbar: React.FC<FloatingRichToolbarProps> = ({
     updatePos();
     window.addEventListener('scroll', updatePos, true);
     window.addEventListener('resize', updatePos);
+    const view = phone ? window.visualViewport : null;
+    view?.addEventListener('resize', updatePos);
+    view?.addEventListener('scroll', updatePos);
+    // Adding a link moves the focus for a moment, so look again before closing.
+    const onBlur = () => window.setTimeout(() => document.activeElement !== targetEl && dismissRef.current(targetEl), 250);
+    if (phone) targetEl.addEventListener('blur', onBlur);
     return () => {
+      view?.removeEventListener('resize', updatePos);
+      view?.removeEventListener('scroll', updatePos);
+      targetEl.removeEventListener('blur', onBlur);
       window.removeEventListener('scroll', updatePos, true);
       window.removeEventListener('resize', updatePos);
     };
-  }, [targetEl]);
+  }, [targetEl, phone]);
 
   if (!targetEl || !pos) return null;
 
@@ -65,6 +91,40 @@ export const FloatingRichToolbar: React.FC<FloatingRichToolbarProps> = ({
 
   const btnClass =
     'p-1.5 rounded-md text-slate-700 hover:bg-teal-50 hover:text-teal-700 transition-colors cursor-pointer';
+
+  if (phone) {
+    const phoneButton = 'grid h-11 min-w-11 flex-1 place-items-center rounded-lg text-slate-700 active:bg-teal-50 cursor-pointer';
+    const phoneButtons: Array<[string, React.ReactNode, () => void]> = [
+      ['Bold', <Bold className="h-5 w-5" />, () => exec('bold')],
+      ['Italic', <Italic className="h-5 w-5" />, () => exec('italic')],
+      ['Underline', <Underline className="h-5 w-5" />, () => exec('underline')],
+      ['Add link', <Link2 className="h-5 w-5" />, handleLink],
+      ['Clear formatting', <RemoveFormatting className="h-5 w-5" />, () => exec('removeFormat')],
+    ];
+    return (
+      <div
+        role="toolbar"
+        aria-label="Text formatting"
+        className="no-print fixed inset-x-0 z-40 flex h-13 items-center gap-1 border-t border-slate-200 bg-white px-2"
+        style={{ top: pos.top }}
+        onPointerDown={(e) => e.preventDefault()}
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        {phoneButtons.map(([label, icon, action]) => (
+          <button key={label} type="button" aria-label={label} onClick={action} className={phoneButton}>
+            {icon}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => targetEl.blur()}
+          className="h-11 rounded-lg px-4 text-sm font-semibold text-teal-800 active:bg-teal-50 cursor-pointer"
+        >
+          Done
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div

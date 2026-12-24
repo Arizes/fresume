@@ -21,6 +21,8 @@ import { ActiveTopPanel } from './TopToolbar';
 interface ToolbarPanelsProps {
   activePanel: ActiveTopPanel;
   onClose: () => void;
+  /** Phones have no buttons for these in the top bar, so the panel switches between them itself. */
+  onSelectPanel: (panel: Exclude<ActiveTopPanel, null>) => void;
   doc: ResumeDocument;
   onChangeDoc: (updater: (prev: ResumeDocument) => ResumeDocument) => void;
 }
@@ -28,6 +30,7 @@ interface ToolbarPanelsProps {
 export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
   activePanel,
   onClose,
+  onSelectPanel,
   doc,
   onChangeDoc,
 }) => {
@@ -66,9 +69,25 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
     : presetTheme;
 
   return (
-    <div className="no-print fixed left-1/2 top-16 z-40 w-[min(94vw,660px)] -translate-x-1/2 rounded-2xl border border-slate-200 bg-white shadow-2xl">
-      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-        <div className="flex items-center gap-2">
+    <div className="phone-panel no-print fixed left-1/2 top-16 z-40 w-[min(94vw,660px)] -translate-x-1/2 rounded-2xl border border-slate-200 bg-white shadow-2xl phone:bottom-0 phone:top-auto phone:flex phone:h-[56dvh] phone:w-full phone:max-w-[660px] phone:flex-col phone:rounded-b-none">
+      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3 phone:gap-1 phone:py-1 phone:pl-2 phone:pr-1">
+        <div role="tablist" aria-label="Design" className="hidden min-w-0 flex-1 phone:flex">
+          {([['themes', 'Colors'], ['fonts', 'Fonts'], ['layout', 'Layout'], ['preferences', 'Dates']] as const).map(([panel, label]) => (
+            <button
+              key={panel}
+              type="button"
+              role="tab"
+              aria-selected={activePanel === panel}
+              onClick={() => onSelectPanel(panel)}
+              className={`flex-1 border-b-2 text-sm font-semibold cursor-pointer ${
+                activePanel === panel ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-600'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 phone:hidden">
           <h3 className="text-sm font-bold capitalize text-slate-900">{activePanel}</h3>
           <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700">
             All Options Unlocked
@@ -77,13 +96,14 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Close"
           className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="panel-scroll max-h-[70vh] overflow-y-auto p-5">
+      <div className="panel-scroll max-h-[70vh] overflow-y-auto p-5 phone:max-h-none phone:flex-1 phone:overscroll-contain phone:p-4 phone:pb-[max(1rem,env(safe-area-inset-bottom))]">
         {/* ======================== LAYOUT PANEL ======================== */}
         {activePanel === 'layout' && (
           <div>
@@ -475,7 +495,7 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
                     </div>
                     <div className="mt-0.5 flex items-center justify-between text-[11px] text-slate-500">
                       <span>{font.name}</span>
-                      <span className="text-[9px] uppercase text-slate-400">
+                      <span className="text-[9px] uppercase text-slate-400 phone:hidden">
                         {font.category === 'Sans-Serif' ? 'Sans' : 'Serif'}
                       </span>
                     </div>
@@ -591,7 +611,7 @@ export const ToolbarPanels: React.FC<ToolbarPanelsProps> = ({
                                 customTheme: undefined,
                               }))
                             }
-                            className={`relative h-8 w-8 overflow-hidden rounded-full border-2 transition-transform hover:scale-110 cursor-pointer ${
+                            className={`touch-exact relative h-8 w-8 phone:h-11 phone:w-11 overflow-hidden rounded-full border-2 transition-transform hover:scale-110 cursor-pointer ${
                               active
                                 ? 'border-slate-900 ring-2 ring-teal-500 ring-offset-1'
                                 : 'border-white shadow-sm'

@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Phones, in either orientation. Keep in step with usePhone.ts. */
+@custom-variant phone {
+  @media (max-width: 767px), (max-device-width: 500px), (max-device-height: 500px) {
+    @slot;
+  }
+}
+
 @layer base {
   body {
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -262,5 +269,120 @@
 @media (prefers-reduced-motion: reduce) {
   .assistant-typing i {
     animation: none;
+  }
+}
+
+/* ============================================================
+   Phone editor
+   ============================================================ */
+/* The printable page is always there, so the PDF and the page count are right while editing. */
+@media screen {
+  .paper-offstage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+}
+
+/* The resume as full-width fields, for typing on a phone. */
+.fresumey-doc.touch {
+  width: auto;
+  overflow: visible;
+  background: none;
+  overflow-wrap: anywhere;
+}
+.touch header,
+.touch .fresumey-section-block,
+.touch .touch-letter {
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 14px !important;
+}
+.touch .fresumey-body {
+  padding: 12px 0 0;
+}
+.touch .fresumey-entry + .fresumey-entry {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 16px;
+}
+.touch [contenteditable='true'] {
+  display: block;
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background-color: #f1f5f9;
+  /* Safari zooms the page when a smaller field gets the cursor. */
+  font-size: max(16px, 1em);
+  line-height: 26px;
+}
+.touch h2[contenteditable='true'] {
+  padding-inline: 0;
+  background: none;
+}
+.touch h1[contenteditable='true'] {
+  line-height: 1.2;
+}
+.touch [contenteditable='true']:empty::before {
+  color: #64748b;
+  font-style: normal;
+  font-weight: 400;
+}
+.touch .fresumey-entry [contenteditable='true'],
+.touch header [contenteditable='true'] {
+  margin-top: 6px;
+}
+.touch [data-company-entry] {
+  display: block;
+  position: relative;
+}
+.touch-chip [contenteditable='true'] {
+  min-width: 72px;
+  margin: 0;
+  background: none;
+}
+
+@media (max-width: 767px), (max-device-width: 500px), (max-device-height: 500px) {
+  .editor-root {
+    scroll-padding-block: 116px 72px;
+  }
+  /* Safari zooms the page when a field with smaller text gets the cursor. */
+  .editor-root :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), textarea, select) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  /* The tool panels were drawn for a desktop sidebar. */
+  .phone-panel .text-\[8px\],
+  .phone-panel .text-\[9px\],
+  .phone-panel .text-\[9\.5px\],
+  .phone-panel .text-\[10px\] {
+    font-size: 12px;
+  }
+  .phone-panel .text-\[10\.5px\],
+  .phone-panel .text-\[11px\] {
+    font-size: 13px;
+  }
+  .phone-panel .text-xs {
+    font-size: 14px;
+  }
+  .phone-panel button:not(.touch-exact) {
+    min-height: 44px;
+  }
+  .phone-panel button:has(> svg:only-child) {
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .phone-panel input:is([type='checkbox'], [type='radio']) {
+    width: 22px;
+    height: 22px;
+  }
+  .phone-panel input[type='range'] {
+    height: 32px;
   }
 }

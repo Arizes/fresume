@@ -40,6 +40,10 @@ import { analyzeJobMatch } from './utils/jobMatcher';
 import { useAutoLogos } from './utils/useAutoLogos';
 import { HomePage, StartOptions } from './components/HomePage';
 import { TEMPLATES } from './data/presets';
+import { DownloadSheet, PhoneNav } from './components/phone/PhoneNav';
+import { analyzeResumeAts } from './utils/atsAnalyzer';
+import { isBlankEntry } from './utils/assistant/protocol';
+import { useCloseRequest, usePhone } from './utils/usePhone';
 
 type AppRoute = 'home' | 'editor' | 'admin';
 
@@ -100,6 +104,25 @@ function loadInitialJobs(): JobApplication[] {
   return [];
 }
 
+/** The page at a size that fits the screen. Its height is measured, because `transform` keeps the old one. */
+const PhonePaper: React.FC<{ widthPx: number; scale: number; children: React.ReactNode }> = ({ widthPx, scale, children }) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState<number>();
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new ResizeObserver(([entry]) => entry.contentRect.height && setHeight(entry.contentRect.height));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className="print-scale-reset mx-auto overflow-hidden rounded-sm shadow-lg ring-1 ring-slate-900/10 print:overflow-visible print:shadow-none print:ring-0" style={{ width: widthPx * scale, height: height && height * scale }}>
+      <div ref={ref} className="print-scale-reset" style={{ width: widthPx, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+        {children}
+      </div>
+    </div>
+  );
+};
+
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(getRouteFromLocation);
   const [documents, setDocuments] = useState<ResumeDocument[]>(loadInitialDocs);
@@ -128,6 +151,12 @@ export default function App() {
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
   );
+  const phone = usePhone();
+  /** On phones the fields and the finished page take turns, because the page is too small to type on. */
+  const [phoneView, setPhoneView] = useState<'edit' | 'preview'>('edit');
+  const [examplesFirst, setExamplesFirst] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   /** Stays longer than a toast, because the Undo button is out of reach in the top bar on phones. */
   const [draftApplied, setDraftApplied] = useState<ResumeDocument | null>(null);
@@ -173,11 +202,13 @@ export default function App() {
   }, []);
 
   const docWidthPx = activeDoc.layout.paperSize === 'a4' ? 794 : 816;
-  const canDockChat = viewportWidth >= 1280;
+  const canDockChat = viewportWidth >= 1280 && !phone;
   const chatWidth = Math.round(Math.min(460, Math.max(380, viewportWidth * 0.25)));
   const assistantOpen = canDockChat ? chatDocked : chatDialogOpen;
   const chatBeside = canDockChat && chatDocked;
-  const availableWidth = Math.max(320, viewportWidth - (chatBeside ? 160 + chatWidth : 130));
+  const availableWidth = phone
+    ? Math.max(280, Math.min(viewportWidth, document.documentElement.clientWidth) - 24)
+    : Math.max(320, viewportWidth - (chatBeside ? 160 + chatWidth : 130));
   const autoScale = Math.min(1, Number((availableWidth / docWidthPx).toFixed(3)));
   const effectiveScale = zoomMode === 'auto' ? autoScale : zoomMode;
   // Keep the page centred when there is room, and move it left only as far as the chat needs.
@@ -210,6 +241,24 @@ export default function App() {
     } else {
       setChatDialogOpen(false);
     }
+  };
+
+  useCloseRequest(phone && route === 'editor' && Boolean(activeSidebarTool || activeTopPanel), () => {
+    setActiveSidebarTool(null);
+    setActiveTopPanel(null);
+  });
+
+  /** Opens a tool on a phone. Tools that change the look show the page behind them. */
+  const openPhoneTool = (tool: SidebarTool, examples = false) => {
+    setExamplesFirst(examples);
+    setActiveTopPanel(null);
+    setActiveSidebarTool(tool);
+    if (tool === 'templates') showPhoneView('preview');
+  };
+  const showPhoneView = (view: 'edit' | 'preview') => {
+    setPhoneView(view);
+    setZoomMode('auto');
+    window.scrollTo({ top: 0 });
   };
 
   useEffect(() => {
@@ -512,6 +561,10 @@ export default function App() {
     setActiveTopPanel(null);
     setActiveSidebarTool(null);
     setFocusedRichEl(null);
+    if (typeof window.print !== 'function') {
+      notify('This browser can’t make PDFs. Open the page in Safari or Chrome.');
+      return;
+    }
     trackAnalyticsEvent('export_pdf', { format: 'pdf' });
     const prevTitle = document.title;
     document.title = activeDoc.title || 'Fresumey';
@@ -539,12 +592,14 @@ export default function App() {
       setHistoryFuture([]);
     }
     setActiveSidebarTool(null);
+    setPhoneView('edit');
     navigate('editor');
   };
 
   const openImportFromHome = () => {
     setActiveTopPanel(null);
     setActiveSidebarTool('import');
+    setPhoneView('edit');
     navigate('editor');
   };
 
@@ -572,8 +627,11 @@ export default function App() {
     );
   }
 
+  const isBlankResume =
+    activeDoc.type === 'resume' && Object.values(activeDoc.sections).every((entries) => (entries || []).every(isBlankEntry));
+
   return (
-    <div className="min-h-screen overflow-x-hidden bg-slate-100 text-slate-900">
+    <div className="editor-root min-h-screen overflow-x-hidden bg-slate-100 text-slate-900 phone:overflow-x-clip">
       <TopToolbar
         onGoHome={() => navigate('home')}
         doc={activeDoc}
@@ -603,7 +661,7 @@ export default function App() {
         onCreateDoc={(type) => handleCreateDoc(type)}
         onDuplicateDoc={handleDuplicateDoc}
         onDeleteDoc={handleDeleteDoc}
-        onDownloadPdf={handleDownloadPdf}
+        onDownloadPdf={phone ? () => setDownloadOpen(true) : handleDownloadPdf}
         onExportWord={handleExportWord}
         onExportPlainText={handleExportPlainText}
         onExportJson={handleExportJson}
@@ -612,12 +670,14 @@ export default function App() {
       <ToolbarPanels
         activePanel={activeTopPanel}
         onClose={() => setActiveTopPanel(null)}
+        onSelectPanel={setActiveTopPanel}
         doc={activeDoc}
         onChangeDoc={updateActiveDoc}
       />
 
       <LeftSidebar
         activeTool={activeSidebarTool}
+        showExamples={phone ? examplesFirst : undefined}
         onSelectTool={(t) => {
           setActiveSidebarTool(t);
           if (t) setActiveTopPanel(null);
@@ -641,6 +701,7 @@ export default function App() {
       <FloatingRichToolbar
         targetEl={focusedRichEl}
         onDismiss={() => setFocusedRichEl(null)}
+        phone={phone}
       />
 
       <ContactsModal
@@ -672,8 +733,169 @@ export default function App() {
         onGenerateCoverLetterForJob={handleGenerateCoverLetterForJob}
       />
 
+      {phone && (
+        <>
+          <div className="no-print sticky top-0 z-20 flex items-center border-b border-slate-200 bg-white/95 px-3 py-1.5 backdrop-blur-md">
+            <div role="group" aria-label="View" className="mx-auto flex w-full max-w-md rounded-xl bg-slate-100 p-1">
+              {(['edit', 'preview'] as const).map((view) => (
+                <button
+                  key={view}
+                  type="button"
+                  aria-pressed={phoneView === view}
+                  onClick={() => showPhoneView(view)}
+                  className={`min-h-10 flex-1 rounded-lg text-sm font-semibold capitalize cursor-pointer ${
+                    phoneView === view ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  {view}
+                </button>
+              ))}
+            </div>
+          </div>
+          <PhoneNav
+            atsScore={analyzeResumeAts(activeDoc).score}
+            onOpenTool={(tool) => openPhoneTool(tool)}
+            onOpenDesign={() => {
+              setActiveSidebarTool(null);
+              setActiveTopPanel('themes');
+              showPhoneView('preview');
+            }}
+            onOpenAssistant={openChat}
+            moreOpen={moreOpen}
+            onMoreChange={setMoreOpen}
+            onOpenJobTracker={() => setJobTrackerOpen(true)}
+          />
+          <DownloadSheet
+            open={downloadOpen}
+            onClose={() => setDownloadOpen(false)}
+            onPdf={handleDownloadPdf}
+            onWord={handleExportWord}
+            onPlainText={handleExportPlainText}
+            onJson={handleExportJson}
+          />
+        </>
+      )}
+
+      {/* Workspace on phones: the fields, or the finished page */}
+      {phone && (
+        <main
+          className={`print-canvas-wrapper mx-auto max-w-[840px] print:max-w-none px-3 pt-3 ${
+            phoneView === 'preview' && (activeTopPanel || activeSidebarTool) ? 'pb-[60dvh]' : 'pb-28'
+          }`}
+        >
+          {phoneView === 'edit' && (
+            <div className="no-print">
+              <div className="mb-3 flex items-center gap-2">
+                <input
+                  type="text"
+                  value={activeDoc.title}
+                  onChange={(e) =>
+                    updateActiveDoc((prev) => ({ ...prev, title: e.target.value, updatedAt: new Date().toISOString() }))
+                  }
+                  aria-label="Document name"
+                  enterKeyHint="done"
+                  className="min-w-0 flex-1 rounded-[10px] bg-transparent px-2 font-semibold text-slate-800 focus:bg-white focus:outline-2 focus:outline-teal-600"
+                />
+                {activeDoc.type === 'resume' && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={activeDoc.layout.showPhoto}
+                    onClick={() =>
+                      updateActiveDoc((prev) => ({
+                        ...prev,
+                        updatedAt: new Date().toISOString(),
+                        layout: { ...prev.layout, showPhoto: !prev.layout.showPhoto },
+                      }))
+                    }
+                    className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-slate-600 active:bg-slate-200 cursor-pointer"
+                  >
+                    {activeDoc.layout.showPhoto ? <ImageIcon className="h-4 w-4 text-teal-700" /> : <ImageOff className="h-4 w-4" />}
+                    {activeDoc.layout.showPhoto ? 'Photo: on' : 'Photo: off'}
+                  </button>
+                )}
+              </div>
+
+              {isBlankResume && (
+                <div className="mb-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={openChat}
+                    aria-haspopup="dialog"
+                    className="col-span-2 flex min-h-14 items-center gap-3 rounded-2xl bg-teal-700 px-4 py-2 text-left text-[15px] font-semibold leading-snug text-white active:bg-teal-800 cursor-pointer"
+                  >
+                    <span className="flex-1">Tell the AI about your work and it writes your resume</span>
+                    <ArrowUp className="h-5 w-5 shrink-0 rotate-90" aria-hidden="true" />
+                  </button>
+                  {([['import', 'Import a resume'], ['templates', 'Start from an example']] as const).map(([tool, label]) => (
+                    <button
+                      key={tool}
+                      type="button"
+                      onClick={() => openPhoneTool(tool, true)}
+                      className="min-h-11 rounded-xl border border-slate-300 bg-white px-2 text-sm font-medium text-slate-700 active:bg-slate-50 cursor-pointer"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <ResumeCanvas
+                key={activeDoc.id}
+                touch
+                doc={activeDoc}
+                onChangeDoc={updateActiveDoc}
+                onFocusRichElement={(el) => setFocusedRichEl(el)}
+                onSaveSnippet={handleSaveSnippet}
+                onOpenContactsModal={() => setContactsModalOpen(true)}
+              />
+
+              {activeDoc.type === 'resume' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSidebarTool('sections')}
+                  className="mt-3 flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-400 bg-white/70 text-[15px] font-semibold text-teal-800 active:bg-teal-50 cursor-pointer"
+                >
+                  <Plus className="h-5 w-5" aria-hidden="true" /> Add a section
+                </button>
+              )}
+              <p className="mt-4 text-center text-[13px] text-slate-500">Saved in this browser as you type</p>
+            </div>
+          )}
+
+          {/* Always here, because this is what prints. */}
+          <div className={phoneView === 'edit' ? 'paper-offstage' : ''} aria-hidden={phoneView === 'edit'}>
+            <div className="no-print mb-2 flex items-center justify-between text-[13px] text-slate-600">
+              <span>This is your PDF. Tap Edit to change the text.</span>
+              <button
+                type="button"
+                onClick={() => setZoomMode(zoomMode === 'auto' ? 1 : 'auto')}
+                className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-semibold text-teal-800 active:bg-slate-200 cursor-pointer"
+              >
+                {zoomMode === 'auto' ? 'Zoom in' : 'Fit page'}
+              </button>
+            </div>
+            <div
+              tabIndex={effectiveScale > autoScale ? 0 : undefined}
+              role={effectiveScale > autoScale ? 'region' : undefined}
+              aria-label={effectiveScale > autoScale ? 'Page, zoomed in' : undefined}
+              className="print-canvas-wrapper relative -mx-3 overflow-x-auto px-3 pb-6"
+            >
+              {isBlankResume && (
+                <p className="no-print absolute inset-x-10 top-24 z-10 text-center text-[15px] text-slate-600">
+                  Your page fills up here as you add your details in Edit.
+                </p>
+              )}
+              <PhonePaper widthPx={docWidthPx} scale={effectiveScale}>
+                <ResumeCanvas doc={activeDoc} onChangeDoc={updateActiveDoc} readOnly paged />
+              </PhonePaper>
+            </div>
+          </div>
+        </main>
+      )}
+
       {/* Workspace Canvas Area */}
-      <main
+      {!phone && <main
         className={`print-canvas-wrapper pl-20 pr-4 pt-5 sm:pl-24 ${canDockChat ? 'pb-20' : 'pb-28'}`}
         style={{ paddingRight: chatPadding }}
       >
@@ -872,7 +1094,7 @@ export default function App() {
             Admin
           </button>
         </div>
-      </main>
+      </main>}
 
       <AssistantChat
         key={activeDoc.id}
@@ -884,6 +1106,7 @@ export default function App() {
         onReplaceDoc={(next) => {
           updateActiveDoc(() => next);
           flashCanvas();
+          setPhoneView('preview');
           setDraftApplied(next);
         }}
         onCreateDoc={(created) => {
@@ -892,12 +1115,13 @@ export default function App() {
           setHistoryPast([]);
           setHistoryFuture([]);
           flashCanvas();
+          setPhoneView('preview');
           notify(`Created "${created.title}"`);
         }}
         onTrackEvent={(name, meta) => trackAnalyticsEvent(name as AnalyticsEventName, meta)}
       />
 
-      {!canDockChat && !chatDialogOpen && (
+      {!canDockChat && !phone && !chatDialogOpen && (
         <button
           type="button"
           onClick={openChat}
@@ -917,7 +1141,7 @@ export default function App() {
       {draftApplied && draftApplied === activeDoc && !toast && !chatDialogOpen && (
         <div
           role="status"
-          className="no-print fixed bottom-20 left-1/2 xl:bottom-5 z-50 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 py-1.5 pl-4 pr-1.5 text-sm font-medium text-white shadow-xl"
+          className="no-print fixed bottom-20 left-1/2 xl:bottom-5 phone:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-50 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 py-1.5 pl-4 pr-1.5 text-sm font-medium text-white shadow-xl"
         >
           Your resume is updated.
           <button
@@ -934,7 +1158,14 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="no-print fixed bottom-20 left-1/2 xl:bottom-5 z-50 -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-xl">
+        <div
+          role="status"
+          className={`no-print pointer-events-none fixed bottom-20 left-1/2 xl:bottom-5 z-50 -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-xl phone:w-max phone:max-w-[90vw] phone:text-sm ${
+            activeSidebarTool || activeTopPanel
+              ? 'phone:bottom-auto phone:top-32'
+              : 'phone:bottom-[calc(4.25rem+env(safe-area-inset-bottom))]'
+          }`}
+        >
           {toast}
         </div>
       )}

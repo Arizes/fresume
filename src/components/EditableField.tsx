@@ -12,6 +12,20 @@ interface EditableFieldProps {
   readOnly?: boolean;
 }
 
+/**
+ * Chrome can leave the cursor in the field someone typed in before when they tap an empty one next,
+ * and then ignores what they type.
+ */
+const bringCursor = (el: HTMLElement) => {
+  const selection = window.getSelection();
+  if (!selection || document.activeElement !== el || el.contains(selection.anchorNode)) return;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  selection.removeAllRanges();
+  selection.addRange(range);
+};
+
 export const EditableField: React.FC<EditableFieldProps> = ({
   value,
   onChange,
@@ -67,6 +81,8 @@ export const EditableField: React.FC<EditableFieldProps> = ({
 
   const handleFocus = (e: React.FocusEvent<HTMLElement>) => {
     isFocusedRef.current = true;
+    const el = e.currentTarget;
+    requestAnimationFrame(() => bringCursor(el));
     if (richText && onFocusElement) {
       onFocusElement(e.currentTarget);
     }
@@ -91,10 +107,12 @@ export const EditableField: React.FC<EditableFieldProps> = ({
       contentEditable
       suppressContentEditableWarning
       data-placeholder={placeholder}
+      enterKeyHint={richText ? undefined : 'done'}
       className={className}
       style={style}
       onInput={handleInput}
       onFocus={handleFocus}
+      onClick={(e: React.MouseEvent<HTMLElement>) => bringCursor(e.currentTarget)}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
     />
